@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from 'react'
 import { DESKTOP } from '@/libs/device'
 import type { Arrow, Block, CoverData, MetricKpi, MetricRow, Sheet, SheetImage, SheetStyle, SummaryLine, SummarySection } from './sheetModel'
 
@@ -27,6 +27,14 @@ const WORDMARK = '/brand/amazonas365-logo.png'
 const ARROW = '/brand/reporte/flecha.png'
 // INNER = «el ancho útil de la caja en el PDF»: 850 menos el borde (5+5) y el relleno (8+8)
 const INNER = 824
+// INNER_HEIGHT = «el alto útil de la caja»: 525 (el 75 % de 700) menos el borde y el relleno. NOVELTY_PHOTO = «la foto
+// de una novedad de una sola foto»: el 80 % de ese alto (pedido del usuario) y el ancho del PDF. NOVELTY_PDF = «esa
+// misma foto en el PDF de reportes365», 800 × 300: es sobre ella donde el operador colocó la flecha, y desde ella se
+// recoloca (Photo, origin). Con varias fotos se quedan al tamaño del PDF: a lo alto, cada una casi cuadrada, una
+// captura apaisada se recortaría tanto por los lados que lo que señala la flecha podría quedar fuera
+const INNER_HEIGHT = 499
+const NOVELTY_PHOTO = { width: 800, height: Math.round(INNER_HEIGHT * 0.8) }
+const NOVELTY_PDF = { width: 800, height: 300 }
 // Los tonos de lo que pasa del límite (ámbar) y de lo que está bien (verde), legibles sobre blanco
 const WARN = '#b45309'
 const WARN_BG = '#fef3c7'
@@ -39,7 +47,7 @@ export default function SheetView({ sheet, style, mode, zoom, width }: SheetView
       <div style={{ zoom, width: 1000, height: 700, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-evenly', background: style.page, fontFamily: FONT, color: '#1f2937', overflow: 'hidden' }}>
         {sheet.title !== null && <div style={{ minHeight: 28, fontSize: '1.2rem', fontWeight: 700, textAlign: 'center' }}>{sheet.title}</div>}
         <div style={{ width: '85%', height: '75%', boxSizing: 'border-box', border: `5px solid ${style.border}`, background: style.bg, padding: 8, display: 'flex', overflow: 'hidden' }}>
-          <FitBox fill={sheet.blocks.some(block => block.type === 'metrics')}>{sheet.blocks.map((block, index) => <BlockLandscape key={index} block={block} style={style} />)}</FitBox>
+          <FitBox fill={sheet.blocks.some(block => block.type === 'metrics' || (block.type === 'novelty' && !block.side && block.images.length === 1))}>{sheet.blocks.map((block, index) => <BlockLandscape key={index} block={block} style={style} />)}</FitBox>
         </div>
         <Footer size='landscape' />
       </div>
@@ -60,7 +68,8 @@ export default function SheetView({ sheet, style, mode, zoom, width }: SheetView
 
 // FitBox = «lo de dentro de la caja, encogido entero si no cabe»: mide el alto que pide y, si pasa del de la caja,
 // lo escala (y lo ensancha en proporción para que siga ocupando todo el ancho). Con fill, lo de dentro ocupa al menos
-// todo el alto de la caja (las métricas reparten ese alto entre sus filas) en vez de quedar centrado
+// todo el alto de la caja (las métricas reparten ese alto entre sus filas; la novedad de una foto empieza arriba) en
+// vez de quedar centrado
 function FitBox({ children, fill = false }: { children: ReactNode; fill?: boolean }) {
   const outer = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -266,14 +275,28 @@ function CoverImage({ src }: { src: string | null }) {
 
 // ── Las fotos, con su rótulo y su flecha (image_for_page/image.jsx) ──
 
-function Photo({ image, style, width, height, scale = 1, fit = 'cover' }: { image: SheetImage; style: SheetStyle; width: number | string; height: number; scale?: number; fit?: 'cover' | 'contain' }) {
+// Size = «un ancho y un alto, en píxeles de la hoja»
+type Size = { width: number; height: number }
+
+// Photo = «una foto de la hoja». Con origin (la caja de la foto en el PDF de reportes365, si aquí se pinta más grande),
+// la flecha no se pone donde diga el PDF respecto de esta caja, sino que se lleva al mismo punto de la foto: hace falta
+// saber cuánto mide la foto de verdad, así que esa flecha sale cuando la foto carga
+function Photo({ image, style, width, height, scale = 1, fit = 'cover', origin }: { image: SheetImage; style: SheetStyle; width: number | string; height: number; scale?: number; fit?: 'cover' | 'contain'; origin?: Size }) {
+  // natural = «lo que mide la foto de verdad», al cargar
+  const [natural, setNatural] = useState<Size | null>(null)
+  const moved = Boolean(origin && fit === 'cover' && typeof width === 'number' && (origin.width !== width || origin.height !== height))
   const box: CSSProperties = { position: 'relative', overflow: 'hidden', width, height, flex: '0 0 auto', background: fit === 'contain' ? '#f4f4f4' : '#bdbdbd' }
+  const loaded = (event: SyntheticEvent<HTMLImageElement>) => {
+    const { naturalWidth, naturalHeight } = event.currentTarget
+    if (naturalWidth && naturalHeight) setNatural(previous => (previous?.width === naturalWidth && previous.height === naturalHeight ? previous : { width: naturalWidth, height: naturalHeight }))
+  }
   return (
     <div style={scale === 1 ? box : { ...box, zoom: scale }}>
       {image.src
-        ? <img src={image.src} alt={image.caption ?? ''} loading={DESKTOP ? 'eager' : 'lazy'} style={{ display: 'block', width: '100%', height: '100%', objectFit: fit }} />
+        ? <img src={image.src} alt={image.caption ?? ''} loading={DESKTOP ? 'eager' : 'lazy'} onLoad={moved ? loaded : undefined} style={{ display: 'block', width: '100%', height: '100%', objectFit: fit }} />
         : <div style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%', color: '#6b6b6b', fontSize: 14, fontWeight: 600 }}>Sin foto</div>}
-      {image.src && image.arrow && <ArrowMark arrow={image.arrow} />}
+      {image.src && image.arrow && !moved && <ArrowMark arrow={image.arrow} />}
+      {image.src && image.arrow && moved && origin && natural && <ArrowAt arrow={image.arrow} from={origin} to={{ width: width as number, height }} natural={natural} />}
       {image.caption && (
         <div style={{ position: 'absolute', bottom: 0, minWidth: 100, padding: '.2rem .5rem', boxSizing: 'border-box', background: style.boxBg, border: `2px solid ${style.boxBorder}`, color: style.boxText, fontWeight: 600, textAlign: 'center', fontSize: 15 }}>
           {image.caption}
@@ -288,6 +311,32 @@ function Photo({ image, style, width, height, scale = 1, fit = 'cover' }: { imag
 function ArrowMark({ arrow }: { arrow: Arrow }) {
   return (
     <div aria-hidden='true' style={{ position: 'relative', width: 65, top: -150, left: '10%', transform: `translate(${arrow.x}px, ${arrow.y}px)`, pointerEvents: 'none' }}>
+      <img src={ARROW} alt='' style={{ display: 'block', width: '100%', filter: 'drop-shadow(2px 0px 10px white)', transform: `rotate(${arrow.rotate}deg)` }} />
+    </div>
+  )
+}
+
+// ARROW_SIZE = «lo que mide la flecha en la hoja» (flecha.png es cuadrada: 100 × 100, pintada a 65)
+const ARROW_SIZE = 65
+
+// coverBox = «cómo queda una foto de `natural` dentro de una caja de `box` con object-fit: cover»: su tamaño pintado y
+// lo que se recorta a cada lado
+function coverBox(box: Size, natural: Size) {
+  const zoom = Math.max(box.width / natural.width, box.height / natural.height)
+  const width = natural.width * zoom
+  const height = natural.height * zoom
+  return { width, height, left: (width - box.width) / 2, top: (height - box.height) / 2 }
+}
+
+// ArrowAt = «la flecha del PDF, llevada a una caja de otro tamaño»: su centro en la caja del PDF (from), donde la pone
+// ArrowMark, se pasa a un punto de la foto y ese punto se busca en esta caja (to). Mide y gira lo mismo
+function ArrowAt({ arrow, from, to, natural }: { arrow: Arrow; from: Size; to: Size; natural: Size }) {
+  const before = coverBox(from, natural)
+  const after = coverBox(to, natural)
+  const x = ((from.width * 0.1 + arrow.x + ARROW_SIZE / 2 + before.left) / before.width) * after.width - after.left
+  const y = ((from.height - 150 + arrow.y + ARROW_SIZE / 2 + before.top) / before.height) * after.height - after.top
+  return (
+    <div aria-hidden='true' style={{ position: 'absolute', left: x - ARROW_SIZE / 2, top: y - ARROW_SIZE / 2, width: ARROW_SIZE, pointerEvents: 'none' }}>
       <img src={ARROW} alt='' style={{ display: 'block', width: '100%', filter: 'drop-shadow(2px 0px 10px white)', transform: `rotate(${arrow.rotate}deg)` }} />
     </div>
   )
@@ -334,9 +383,12 @@ function Table({ header, rows, style, size }: { header: string[]; rows: string[]
   )
 }
 
-function Box({ text, meta, size, style }: { text: string; meta?: string | null; size: 'title' | 'line'; style: SheetStyle }) {
+// Box = «una caja con el color del local». Con compact (el título de una novedad, pedido del usuario), del ancho de su
+// texto pero al menos el 40 % de la caja, y más baja
+function Box({ text, meta, size, style, compact = false }: { text: string; meta?: string | null; size: 'title' | 'line'; style: SheetStyle; compact?: boolean }) {
+  const sizing: CSSProperties = compact ? { width: 'auto', minWidth: '40%', maxWidth: '100%', padding: '6px 22px', lineHeight: 1.25 } : { width: '100%', padding: size === 'title' ? '12px 16px' : '8px 14px' }
   return (
-    <div style={{ width: '100%', boxSizing: 'border-box', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '4px 14px', padding: size === 'title' ? '12px 16px' : '8px 14px', border: `3px solid ${style.boxBorder}`, background: style.boxBg === '#ffffff' ? '#ffffffc9' : style.boxBg, color: style.boxText, fontSize: size === 'title' ? 18 : 15, fontWeight: size === 'title' ? 700 : 600, textAlign: 'center' }}>
+    <div style={{ ...sizing, boxSizing: 'border-box', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '4px 14px', border: `3px solid ${style.boxBorder}`, background: style.boxBg === '#ffffff' ? '#ffffffc9' : style.boxBg, color: style.boxText, fontSize: size === 'title' ? 18 : 15, fontWeight: size === 'title' ? 700 : 600, textAlign: 'center' }}>
       <span>{text}</span>
       {meta && <span style={{ padding: '2px 10px', borderRadius: 999, background: 'rgba(0,0,0,0.08)', fontSize: 14, fontWeight: 600, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{meta}</span>}
     </div>
@@ -682,10 +734,14 @@ function BlockLandscape({ block, style }: { block: Block; style: SheetStyle }) {
           </div>
         </div>
       ) : (
+        //  Arriba, el título en su caja compacta; debajo, la foto con el 80 % del alto de la caja y su flecha llevada al
+        //  mismo punto de la foto que en el PDF (origin). Con varias fotos, al tamaño del PDF (ver NOVELTY_PHOTO)
         <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-          <Box text={block.title} meta={block.meta} size='title' style={style} />
+          <Box text={block.title} meta={block.meta} size='title' style={style} compact />
           <div style={{ width: '100%', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
-            {block.images.map((item, index) => <Photo key={index} image={item} style={style} width={block.images.length === 1 ? 'min(800px, 100%)' : '48%'} height={block.images.length === 1 ? 300 : 200} />)}
+            {block.images.length === 1
+              ? <Photo image={block.images[0]} style={style} width={NOVELTY_PHOTO.width} height={NOVELTY_PHOTO.height} origin={NOVELTY_PDF} />
+              : block.images.map((item, index) => <Photo key={index} image={item} style={style} width='48%' height={200} />)}
           </div>
           {(block.duration || block.note !== null) && (
             <div style={{ width: '100%', display: 'flex', gap: 10 }}>
