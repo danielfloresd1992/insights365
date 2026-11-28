@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FullEstablishment } from '@/ajax/establishments.ajax'
 import type { ShiftDocument } from '@/ajax/shiftReports.ajax'
 import ImageViewer from '@/components/AlertWall/assets/ImageViewer'
 import type { ViewerItem } from '@/components/AlertWall/hook/viewerItems'
+import { DESKTOP } from '@/libs/device'
 import { Notice } from '@/routes/weeklyReport/assets/parts'
 import { rec } from '../reportPages'
 import { dayLabel } from '../shiftData'
@@ -20,15 +21,24 @@ import { useElementWidth } from '../sheets/useElementWidth'
  *  - Escritorio: el índice queda fijo a la izquierda, con la sección por la que se va y «hoja n de N».
  *  - Teléfono (columna de menos de 560 px): el índice pasa a fichas arriba y cada hoja se pinta a lo alto, con la
  *    misma identidad del PDF, para leerla sin hacer zoom.
- *  Las novedades son una hoja cada una: se enseñan las 3 primeras y el resto con «Ver las N restantes».
+ *  Las novedades son una hoja cada una. En el computador salen todas; en el teléfono y la tableta, las 3 primeras y el
+ *  resto con «Ver las N restantes».
+ *  - Solo en el computador (DESKTOP, por el equipo y no por el ancho): el botón «Descargar PDF» bajo «hoja n de N»,
+ *    cargado con lazy (pdf/PdfExport, con html-to-image y pdf-lib), así que el teléfono no lo descarga.
  *
  *  @param document       el informe con sus páginas
  *  @param establishment  su local, con su configuración (colores, umbrales) y sus platos
  */
 type ReportViewerProps = { document: ShiftDocument; establishment: FullEstablishment }
 
-// FIRST_NOVELTIES = «cuántas hojas de novedad se enseñan antes de "Ver las restantes"»
+// FIRST_NOVELTIES = «cuántas hojas de novedad se enseñan antes de "Ver las restantes"» (fuera del computador)
 const FIRST_NOVELTIES = 3
+
+// PdfExport = «el botón que crea el PDF», en su propio paquete: solo se pide en el computador
+const PdfExport = lazy(() => import('../pdf/PdfExport'))
+
+// fileNameOf = «Francisca Davie - 2026-11-27 - Diurno», sin los caracteres que no admite un nombre de archivo
+const fileNameOf = (...parts: string[]) => parts.filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()
 
 export default function ReportViewer({ document, establishment }: ReportViewerProps) {
   const { t, i18n } = useTranslation()
@@ -46,7 +56,7 @@ export default function ReportViewer({ document, establishment }: ReportViewerPr
 
   const total = sheets.length
   const noveltyIndexes = sheets.flatMap((sheet, index) => (sheet.section === 'novelties' ? [index] : []))
-  const hidden = allNovelties ? new Set<number>() : new Set(noveltyIndexes.slice(FIRST_NOVELTIES))
+  const hidden = allNovelties || DESKTOP ? new Set<number>() : new Set(noveltyIndexes.slice(FIRST_NOVELTIES))
   const sections = SECTION_ORDER.map(section => ({ section, count: sheets.filter(sheet => sheet.section === section).length })).filter(item => item.count > 0)
   const shiftLabel = t(`shiftReports.shift.${document.shift}`, { defaultValue: document.shift })
   const heading = `${dayLabel(document.date, i18n.language)} · ${shiftLabel}`
@@ -93,6 +103,11 @@ export default function ReportViewer({ document, establishment }: ReportViewerPr
             <span aria-hidden='true' className='mt-2 block h-1.5 overflow-hidden rounded-full bg-portal-line'>
               <span className='block h-full rounded-full bg-[#29c50c] transition-[width] duration-300' style={{ width: `${((current + 1) / total) * 100}%` }} />
             </span>
+            {DESKTOP && (
+              <Suspense fallback={<span aria-hidden='true' className='mt-3 block h-10 rounded-xl bg-portal-ctl' />}>
+                <PdfExport sheets={sheets} style={style} fileName={fileNameOf(document.establishmentName ?? establishment.name, document.date, shiftLabel)} />
+              </Suspense>
+            )}
           </div>
           {sections.map(item => {
             const active = item.section === currentSection

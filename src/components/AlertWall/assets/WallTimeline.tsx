@@ -147,8 +147,9 @@ export default function WallTimeline({ items, now, placeOf, englishNames, freshI
     // En estrecho (el móvil) la línea y sus iconos se corren 12 px a la izquierda y las alertas ganan ese ancho (pedido
     // del usuario); los iconos siguen sin tocar el borde, porque el panel deja 24 px de margen
     <ol aria-label={t('wall.alertsLabel')} className='m-0 -ml-3 list-none p-0 @md/wall:ml-0'>
-      {days.map(day => (
-        <li key={day.key}>
+      {/* data-day: por él sabe la regla de días del móvil qué día está arriba y adónde saltar (useDayTracking) */}
+      {days.map((day, index) => (
+        <li key={day.key} data-day={index}>
           {/* Un día que aparece con la alerta nueva (el primero de «Hoy») entra con ella */}
           <Entering active={day.items.every(isFresh)}>
             <div className={`${ROW} items-center`}>

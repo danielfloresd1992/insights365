@@ -41,7 +41,9 @@ export default function DayStrip({ rows, day, reportId, today, onDay, onReport }
 
   return (
     <section aria-label={t('shiftReports.listLabel')} className='flex flex-wrap items-center gap-2.5 rounded-[18px] bg-portal-surface p-2.5 ring-1 ring-inset ring-portal-line'>
-      <div className='flex min-w-0 flex-[999_1_480px] gap-1.5 overflow-x-auto pb-1'>
+      {/* relative: el texto oculto de cada día (sr-only, en posición absoluta) se recorta con la fila; sin él se
+          colocaba respecto a la página y la ensanchaba hasta el último día (scroll a lo ancho en el móvil) */}
+      <div className='relative flex min-w-0 flex-[999_1_480px] gap-1.5 overflow-x-auto pb-1'>
         {rows.map(row => {
           const isSelected = row.date === day
           const isToday = row.date === today

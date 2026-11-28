@@ -28,9 +28,16 @@ export type Arrow = { x: number; y: number; rotate: number }
 // SheetImage = «una foto de una hoja»: src null es «sin foto» (el PDF pone ahí una imagen de relleno)
 export type SheetImage = { src: string | null; caption: string | null; arrow: Arrow | null }
 
+// SummarySection = «el momento del servicio al que pertenece una fila del resumen»: con él la hoja las agrupa en
+// tarjetas (propuesta B del lienzo «Resumen del reporte por turno», elegida por el usuario)
+export type SummarySection = 'preshift' | 'tables' | 'firstAttention' | 'kitchen' | 'bar' | 'cleaning' | 'managers' | 'floor'
+// SummaryLine = «una fila del resumen»: una cifra (row; delays = es un conteo de mesas con demora, que se marca si
+// pasa de cero), un grupo con sus cifras (group: un gerente, la barra, los mesoneros, el pre-shift) o los gerentes
+// que no tuvieron ningún toque (absent)
 export type SummaryLine =
-  | { kind: 'row'; label: string; value: string }
-  | { kind: 'group'; title: string; items: { label: string; value: string }[] }
+  | { kind: 'row'; section: SummarySection; label: string; value: string; delays?: boolean }
+  | { kind: 'group'; section: SummarySection; title: string; items: { label: string; value: string }[] }
+  | { kind: 'absent'; section: 'managers'; names: string[] }
 export type DynamicNode = { key: string; value: string; children: { key: string; value: string }[] }
 
 // MetricRow = «una categoría de plato en las métricas»: su tiempo promedio frente a su límite, procesos y demoras
@@ -46,10 +53,30 @@ export type Block =
   | { type: 'dynamic'; nodes: DynamicNode[]; fontSize: number }
   | { type: 'preShift'; images: SheetImage[]; start: string; end: string }
   | { type: 'metrics'; kpis: { label: string; value: string; warn: boolean }[]; rows: MetricRow[] }
-  | { type: 'stats'; items: { label: string; value: string }[] }
   | { type: 'novelty'; images: SheetImage[]; title: string; meta: string | null; duration: string | null; note: string | null; side: boolean }
 
-export type CoverData = { date: string; shift: string; name: string; image: string | null }
+// CoverData = «lo que lleva la portada»: la fecha como la escribe el PDF (date, según americanDateFormatForCoverPage)
+// y en palabras (when; null si no es una fecha), el turno en texto y cuál es, el local, su franquicia y la imagen de
+// portada del local (config_report.urlImgFront)
+export type CoverWhen = { weekday: string; weekdayShort: string; day: string; month: string; monthShort: string; year: string }
+export type CoverData = { date: string; when: CoverWhen | null; shift: string; shiftKey: 'day' | 'night' | 'all'; name: string; franchise: string | null; image: string | null }
+
+// coverWhenOf = 'AAAA-MM-DD' → «Viernes», «VIE», «27», «noviembre», «NOV», «2026» (en español, como el informe)
+export function coverWhenOf(date: string): CoverWhen | null {
+  if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(date)) return null
+  const at = new Date(`${date}T12:00:00Z`)
+  if (Number.isNaN(at.getTime())) return null
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es', { timeZone: 'UTC', ...options }).format(at).replace('.', '')
+  const weekday = part({ weekday: 'long' })
+  return {
+    weekday: weekday.charAt(0).toUpperCase() + weekday.slice(1),
+    weekdayShort: part({ weekday: 'short' }).toUpperCase(),
+    day: String(at.getUTCDate()),
+    month: part({ month: 'long' }),
+    monthShort: part({ month: 'short' }).toUpperCase(),
+    year: String(at.getUTCFullYear()),
+  }
+}
 
 // Sheet = «una hoja»: title null la deja sin barra de título (como las novedades con noSubtitleInTheReport)
 export type Sheet = { key: string; section: SheetSection; label: string; title: string | null; cover: CoverData | null; blocks: Block[] }
@@ -165,8 +192,11 @@ function coverSheets(document: ShiftDocument, establishment: FullEstablishment, 
     key: 'portada', section: 'cover', label: 'Portada', title: null, blocks: [],
     cover: {
       date: americanDateFormat(document.date, Boolean(config.americanDateFormatForCoverPage)),
+      when: coverWhenOf(document.date),
       shift: shiftToEs(document.shift),
+      shiftKey: document.shift === 'day' || document.shift === 'night' ? document.shift : 'all',
       name: document.establishmentName ?? establishment.name,
+      franchise: establishment.franchiseName ?? null,
       image: imageUrl(text(config.urlImgFront)),
     },
   }]
@@ -196,19 +226,19 @@ function summarySheets(page: Dict | unknown[], key: string, config: Dict): Sheet
   const bar = rec(data.totalOfOccupiedTablesBar)
   const barResult = rec(bar.result)
   const lines: SummaryLine[] = []
-  const row = (label: string, value: unknown) => lines.push({ kind: 'row', label, value: show(value) })
+  const row = (section: SummarySection, label: string, value: unknown, delays = false) => lines.push({ kind: 'row', section, label, value: show(value), delays })
 
   if (!simplified && withPreShift) {
-    lines.push({ kind: 'group', title: 'Reunión Pre-Shift', items: [{ label: 'Inicio', value: show(rec(preshift.firt).value) }, { label: 'Fin', value: show(rec(preshift.second).value) }] })
+    lines.push({ kind: 'group', section: 'preshift', title: 'Reunión Pre-Shift', items: [{ label: 'Inicio', value: show(rec(preshift.firt).value) }, { label: 'Fin', value: show(rec(preshift.second).value) }] })
   }
-  row('Total de rotaciones de mesas evaluadas', text(data.totalOfOccupiedTables) ?? 'N/A')
+  row('tables', 'Total de rotaciones de mesas evaluadas', text(data.totalOfOccupiedTables) ?? 'N/A')
   if (!simplified) {
-    row('Promedio de espera para primera atención', data.averageTimeToFirstResponse)
-    row(`Mesas con demora superior a ${config.time1Attention ? timePeriodEs(config.time1Attention) : 'sin configurar'} en ser atendidas`, data.totalCountFirstResponse)
+    row('firstAttention', 'Promedio de espera para primera atención', data.averageTimeToFirstResponse)
+    row('firstAttention', `Mesas con demora superior a ${config.time1Attention ? timePeriodEs(config.time1Attention) : 'sin configurar'} en ser atendidas`, data.totalCountFirstResponse, true)
   }
-  row('Promedio para recibir plato fuerte una vez tomada la orden', data.averageTimeToReceiveTheMainCourse)
+  row('kitchen', 'Promedio para recibir plato fuerte una vez tomada la orden', data.averageTimeToReceiveTheMainCourse)
   if (!simplified && config.requireBarTable) {
-    lines.push({ kind: 'group', title: text(bar.title) ?? 'Rotaciones en el Área de Barra', items: ['firt', 'second', 'addRow'].map(name => ({ label: show(rec(barResult[name]).key), value: show(rec(barResult[name]).value) })) })
+    lines.push({ kind: 'group', section: 'bar', title: text(bar.title) ?? 'Rotaciones en el Área de Barra', items: ['firt', 'second', 'addRow'].map(name => ({ label: show(rec(barResult[name]).key), value: show(rec(barResult[name]).value) })) })
   }
   if (!simplified) {
     // Los gerentes sin ningún toque (todo N/A o vacío) van juntos en una fila: dos filas de N/A por cada uno no dicen nada
@@ -221,19 +251,19 @@ function summarySheets(page: Dict | unknown[], key: string, config: Dict): Sheet
         withoutTouches.push(show(item.name) || title)
         continue
       }
-      if (config.typeOfManagerToTableApproachEvaluation === 'single') lines.push({ kind: 'group', title, items: [{ label: 'Cantidad total', value: show(result.total) }] })
-      else lines.push({ kind: 'group', title, items: [{ label: 'Primeros toques', value: show(rec(result.firt).value) }, { label: 'Otros toques', value: show(rec(result.second).value) }] })
+      if (config.typeOfManagerToTableApproachEvaluation === 'single') lines.push({ kind: 'group', section: 'managers', title, items: [{ label: 'Cantidad total', value: show(result.total) }] })
+      else lines.push({ kind: 'group', section: 'managers', title, items: [{ label: 'Primeros toques', value: show(rec(result.firt).value) }, { label: 'Otros toques', value: show(rec(result.second).value) }] })
     }
-    if (withoutTouches.length > 0) lines.push({ kind: 'row', label: `Sin toques registrados: ${withoutTouches.join(', ')}`, value: 'N/A' })
+    if (withoutTouches.length > 0) lines.push({ kind: 'absent', section: 'managers', names: withoutTouches })
     const waiters = rec(data.waitersApproachTheTable)
     if (Object.keys(waiters).length > 0) {
       const result = rec(waiters.result)
-      lines.push({ kind: 'group', title: text(waiters.title) ?? 'Promedios de toque de mesa por los mesoneros', items: [{ label: 'Cantidad', value: show(rec(result.firt).value) }, { label: 'Tiempo', value: show(rec(result.second).value) }] })
+      lines.push({ kind: 'group', section: 'floor', title: text(waiters.title) ?? 'Promedios de toque de mesa por los mesoneros', items: [{ label: 'Cantidad', value: show(rec(result.firt).value) }, { label: 'Tiempo', value: show(rec(result.second).value) }] })
     }
   }
-  row(`Mesas con demora superior a ${config.timeDelayClean ? timePeriodEs(config.timeDelayClean) : 'Sin configurar'} en ser limpiada`, data.totalCountClearTable)
-  row('Promedio de tiempo para limpiar mesas después de ser desocupadas', data.averageTimeToCleartTable)
-  row('Uso de celular', data.usePhone)
+  row('cleaning', `Mesas con demora superior a ${config.timeDelayClean ? timePeriodEs(config.timeDelayClean) : 'Sin configurar'} en ser limpiada`, data.totalCountClearTable, true)
+  row('cleaning', 'Promedio de tiempo para limpiar mesas después de ser desocupadas', data.averageTimeToCleartTable)
+  row('floor', 'Uso de celular', data.usePhone)
 
   const sheets: Sheet[] = [{ key, section: 'summary', label: 'Resumen del reporte', title: 'Resumen del reporte', cover: null, blocks: [{ type: 'summary', lines, simplified }] }]
   if (withPreShift) {
@@ -436,23 +466,11 @@ function touchSheets(data: Dict, key: string): Sheet[] {
   const title = text(data.namePageTable) ?? (rows.length < 11 ? 'Toques de' : 'Algunos toques de')
   const header = list(data.header).map(show)
   const size = sizeFor(rows.length)
-  // Arriba de la tabla, lo que se busca al leerla: cuántos toques, cuánto duran de media y el más largo
-  const timed = rows.map(row => ({ row, seconds: secondsOf(durationOf(row)) })).filter((item): item is { row: unknown; seconds: number } => item.seconds !== null)
-  const longestTouch = timed.reduce<{ row: unknown; seconds: number } | null>((best, item) => (!best || item.seconds > best.seconds ? item : best), null)
-  const stats: Block[] = rows.length > 0 ? [{
-    type: 'stats',
-    items: [
-      { label: rows.length === 1 ? 'Toque' : 'Toques', value: String(rows.length) },
-      ...(timed.length > 0 ? [{ label: 'Duración promedio', value: clock(timed.reduce((sum, item) => sum + item.seconds, 0) / timed.length) ?? '' }] : []),
-      ...(longestTouch ? [{ label: 'El más largo', value: `${clock(longestTouch.seconds)} · mesa ${tableOf(longestTouch.row)}` }] : []),
-    ],
-  }] : []
   const sheets: Sheet[] = [{
     key, section: 'touches', label: 'Toques', title, cover: null,
     blocks: [
-      ...stats,
       { type: 'table', header: header.length === 4 ? header : ['Mesas', 'Inició', 'Finalizó', 'Duración'], rows: rows.map(row => timeRow(row)) },
-      ...(rows.length <= 3 && rows.length > 0 ? [{ type: 'images' as const, width: size.width, height: rows.length === 1 ? 260 : size.height - 90, images: rows.map((_row, index) => image(urls[index], null, arrowOf(arrows[index]) ?? DEFAULT_ARROW)) }] : []),
+      ...(rows.length <= 3 && rows.length > 0 ? [{ type: 'images' as const, width: size.width, height: size.height, images:rows.map((_row, index) => image(urls[index], null, arrowOf(arrows[index]) ?? DEFAULT_ARROW)) }] : []),
     ],
   }]
   if (rows.length > 3) {

@@ -337,7 +337,9 @@ function WeeklyBoard({ report, name, monday, base, onBase, comparing, previous, 
 
       <div className='grid gap-4 lg:grid-cols-2'>
         <Card id='semanal-cuadro' title={t('reports.generalTable')} icon={SECTION_ICON.generalTable} className={STAGE} note={shifts.length > 1 ? t('reports.story.heaviestNote') : undefined}>
-          <div className='overflow-x-auto'>
+          {/* relative: el texto oculto de las celdas (sr-only, en posición absoluta) se recorta con la tabla y no
+              ensancha la página en el móvil */}
+          <div className='relative overflow-x-auto'>
             <table className={TABLE}>
               <thead>
                 <tr>
