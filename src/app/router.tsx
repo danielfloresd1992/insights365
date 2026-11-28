@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { Navigate, createBrowserRouter } from 'react-router'
 import { AccessFallback, LandingFallback, PageFallback, PortalFallback } from './RouteFallbacks'
 import {
+  fresh,
   loadAccess,
   loadAppLayout,
   loadForgot,
@@ -32,15 +33,30 @@ import {
  *    hydrateFallbackElement (RouteFallbacks.tsx). Basta con ponerlo en la ruta de arriba: el del marco tapa también a
  *    sus pantallas.
  *  - Una pantalla nueva se registra con page(loadX) y su loadX en routeModules.ts.
+ *  - Si una pestaña abierta antes de un despliegue pide un paquete que ya no existe, la página se recarga sola una
+ *    vez (fresh, en routeModules.ts) en vez de enseñar «Failed to fetch dynamically imported module».
  */
 
-// page = «la ruta que exporta su pantalla por defecto», cargada aparte
-const page = (load: () => Promise<{ default: ComponentType }>) => async () => ({ Component: (await load()).default })
+// pendingHref = «a dónde se está yendo» (la navegación en curso), o null en la primera carga, que ya es la dirección
+// de la barra. Se lee al fallar una carga, cuando `router` ya existe
+const pendingHref = () => {
+  const next = router.state.navigation.location
+  return next ? `${next.pathname}${next.search}${next.hash}` : null
+}
+
+// page = «la ruta que exporta su pantalla por defecto», cargada aparte. Con fresh: si el despliegue nuevo ya no tiene
+// su paquete (la pestaña venía de antes), la página se carga de nuevo en la dirección a la que se iba, con la versión
+// nueva
+const page = (load: () => Promise<{ default: ComponentType }>) => {
+  const loadFresh = fresh(load, pendingHref)
+  return async () => ({ Component: (await loadFresh()).default })
+}
+const loadLandingFresh = fresh(loadLanding, pendingHref)
 
 export const router = createBrowserRouter([
   {
     path: '/',
-    lazy: async () => ({ Component: (await loadLanding()).RootLanding }),
+    lazy: async () => ({ Component: (await loadLandingFresh()).RootLanding }),
     hydrateFallbackElement: <LandingFallback />,
   },
   {
