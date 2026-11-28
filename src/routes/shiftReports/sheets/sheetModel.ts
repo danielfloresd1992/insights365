@@ -40,8 +40,11 @@ export type SummaryLine =
   | { kind: 'absent'; section: 'managers'; names: string[] }
 export type DynamicNode = { key: string; value: string; children: { key: string; value: string }[] }
 
-// MetricRow = «una categoría de plato en las métricas»: su tiempo promedio frente a su límite, procesos y demoras
-export type MetricRow = { name: string; avg: string; limit: string | null; overLimit: boolean; tickets: number; delays: number; share: number | null }
+// MetricRow = «una categoría de plato en las métricas»: su tiempo promedio frente a su límite (excess = cuánto se pasó,
+// null si no se pasó), procesos y demoras
+export type MetricRow = { name: string; avg: string; limit: string | null; overLimit: boolean; excess: string | null; tickets: number; delays: number; share: number | null }
+// MetricKpi = «una de las tres cifras de arriba de las métricas»; kind dice cuál es (y con él, su icono)
+export type MetricKpi = { kind: 'processes' | 'preparation' | 'delivery'; label: string; value: string; warn: boolean }
 
 export type Block =
   | { type: 'table'; header: string[]; rows: string[][] }
@@ -52,7 +55,7 @@ export type Block =
   | { type: 'summary'; lines: SummaryLine[]; simplified: boolean }
   | { type: 'dynamic'; nodes: DynamicNode[]; fontSize: number }
   | { type: 'preShift'; images: SheetImage[]; start: string; end: string }
-  | { type: 'metrics'; kpis: { label: string; value: string; warn: boolean }[]; rows: MetricRow[] }
+  | { type: 'metrics'; kpis: MetricKpi[]; rows: MetricRow[] }
   | { type: 'novelty'; images: SheetImage[]; title: string; meta: string | null; duration: string | null; note: string | null; side: boolean }
 
 // CoverData = «lo que lleva la portada»: la fecha como la escribe el PDF (date, según americanDateFormatForCoverPage)
@@ -363,18 +366,20 @@ function prepSheets(data: Dict, key: string, config: Dict, dishes: Dish[], night
       blocks: [{
         type: 'metrics',
         kpis: [
-          { label: 'Procesos evaluados', value: String(total), warn: false },
-          { label: 'Demoras en preparación', value: String(toast.length), warn: toast.length > 0 },
-          { label: 'Demoras en entrega de plato', value: String(delivery.length), warn: delivery.length > 0 },
+          { kind: 'processes', label: 'Procesos evaluados', value: String(total), warn: false },
+          { kind: 'preparation', label: 'Demoras en preparación', value: String(toast.length), warn: toast.length > 0 },
+          { kind: 'delivery', label: 'Demoras en entrega de plato', value: String(delivery.length), warn: delivery.length > 0 },
         ],
         rows: listed.map(name => {
           const limit = limitOf(name)
           const avg = average(name)
           const ticketsOf = tickets(name)
           const delays = delaysOf(name)
+          const over = limit !== null && (secondsOf(avg) ?? 0) > (secondsOf(limit) ?? Infinity)
           return {
             name, avg, limit, tickets: ticketsOf, delays,
-            overLimit: limit !== null && (secondsOf(avg) ?? 0) > (secondsOf(limit) ?? Infinity),
+            overLimit: over,
+            excess: over ? clock((secondsOf(avg) ?? 0) - (secondsOf(limit) ?? 0)) : null,
             share: ticketsOf > 0 ? Math.min(1, delays / ticketsOf) : null,
           }
         }),

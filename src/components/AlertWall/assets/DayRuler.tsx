@@ -95,7 +95,8 @@ export default function DayRuler({ days, current, scrolling, loading, ended, onG
       onPointerLeave={onPointerLeave}
       onFocus={() => setPinned(true)}
       onBlur={onBlur}
-      className='fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-1.5 top-[76px] z-20 flex w-12 justify-end'
+      /* Abajo deja sitio a las pestañas del panel (64) y, encima de ellas, a la campana flotante (components/Inbox) */
+      className='fixed bottom-[calc(158px+env(safe-area-inset-bottom))] right-1.5 top-[76px] z-20 flex w-12 justify-end'
     >
       {scrolling && (
         <p

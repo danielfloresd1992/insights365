@@ -1,4 +1,5 @@
 import { configureStore, createListenerMiddleware, isAnyOf } from '@reduxjs/toolkit'
+import { alertFocusSlice } from './slices/alertFocus.slice'
 import { establishmentsSlice, loadEstablishments } from './slices/establishments.slice'
 import { preferencesSlice, themeChanged, voiceChanged, writePreferences } from './slices/preferences.slice'
 import { sessionSlice, signedIn } from './slices/session.slice'
@@ -18,6 +19,7 @@ export const store = configureStore({
     session: sessionSlice.reducer,
     establishments: establishmentsSlice.reducer,
     preferences: preferencesSlice.reducer,
+    alertFocus: alertFocusSlice.reducer,
   },
   middleware: getDefaultMiddleware => getDefaultMiddleware().prepend(listener.middleware),
 })

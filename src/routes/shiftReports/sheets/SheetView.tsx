@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { DESKTOP } from '@/libs/device'
-import type { Arrow, Block, CoverData, MetricRow, Sheet, SheetImage, SheetStyle, SummaryLine, SummarySection } from './sheetModel'
+import type { Arrow, Block, CoverData, MetricKpi, MetricRow, Sheet, SheetImage, SheetStyle, SummaryLine, SummarySection } from './sheetModel'
 
 /*  UNA HOJA DEL INFORME, COMO EN REPORTES365. Solo pinta.
  *
@@ -39,7 +39,7 @@ export default function SheetView({ sheet, style, mode, zoom, width }: SheetView
       <div style={{ zoom, width: 1000, height: 700, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-evenly', background: style.page, fontFamily: FONT, color: '#1f2937', overflow: 'hidden' }}>
         {sheet.title !== null && <div style={{ minHeight: 28, fontSize: '1.2rem', fontWeight: 700, textAlign: 'center' }}>{sheet.title}</div>}
         <div style={{ width: '85%', height: '75%', boxSizing: 'border-box', border: `5px solid ${style.border}`, background: style.bg, padding: 8, display: 'flex', overflow: 'hidden' }}>
-          <FitBox>{sheet.blocks.map((block, index) => <BlockLandscape key={index} block={block} style={style} />)}</FitBox>
+          <FitBox fill={sheet.blocks.some(block => block.type === 'metrics')}>{sheet.blocks.map((block, index) => <BlockLandscape key={index} block={block} style={style} />)}</FitBox>
         </div>
         <Footer size='landscape' />
       </div>
@@ -59,8 +59,9 @@ export default function SheetView({ sheet, style, mode, zoom, width }: SheetView
 }
 
 // FitBox = «lo de dentro de la caja, encogido entero si no cabe»: mide el alto que pide y, si pasa del de la caja,
-// lo escala (y lo ensancha en proporción para que siga ocupando todo el ancho)
-function FitBox({ children }: { children: ReactNode }) {
+// lo escala (y lo ensancha en proporción para que siga ocupando todo el ancho). Con fill, lo de dentro ocupa al menos
+// todo el alto de la caja (las métricas reparten ese alto entre sus filas) en vez de quedar centrado
+function FitBox({ children, fill = false }: { children: ReactNode; fill?: boolean }) {
   const outer = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
@@ -82,7 +83,7 @@ function FitBox({ children }: { children: ReactNode }) {
 
   return (
     <div ref={outer} style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-      <div ref={inner} style={{ flex: 'none', width: `${100 / scale}%`, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, transform: scale < 1 ? `scale(${scale})` : undefined, transformOrigin: 'center' }}>
+      <div ref={inner} style={{ flex: 'none', width: `${100 / scale}%`, minHeight: fill ? '100%' : undefined, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, transform: scale < 1 ? `scale(${scale})` : undefined, transformOrigin: 'center' }}>
         {children}
       </div>
     </div>
@@ -478,61 +479,155 @@ function DynamicTable({ block }: { block: Extract<Block, { type: 'dynamic' }> })
   )
 }
 
-// Kpi = «una cifra grande con su nombre»; las que conviene mirar (demoras) en ámbar
-function Kpi({ label, value, warn, size }: { label: string; value: string; warn: boolean; size: 'landscape' | 'portrait' }) {
+// ── El resumen de métricas (propuesta A del lienzo «Métricas del reporte por turno», elegida por el usuario) ──
+//
+// Arriba, las tres cifras del turno, cada una con su icono sutil (en ámbar si hay demoras). Debajo, la tabla por
+// categoría. A lo ancho ocupa todo el alto de la caja y reparte ese alto entre sus filas, con la letra más grande
+// cuantas menos categorías haya; en un local con muchas se compacta y, si aun así no cabe, FitBox la encoge entera.
+// Una categoría que pasa su límite lo dice en ámbar, con cuánto se pasó. A lo alto (el teléfono), cada categoría en
+// una fila apilada con su promedio, sus procesos, sus demoras y su barra.
+
+const PROCESS_ICON = 'M9 3h6v3H9zM8 4.5H6.5A1.5 1.5 0 0 0 5 6v13.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H16M9 13.5l2 2 4-4'
+const POT_ICON = 'M4 11h16v1.5A6.5 6.5 0 0 1 13.5 19h-3A6.5 6.5 0 0 1 4 12.5zM2.5 11h19M9.5 4.5c-.8 1 .8 2 0 3M14.5 4.5c-.8 1 .8 2 0 3'
+const PLATE_ICON = 'M3 17h18M5 17a7 7 0 0 1 14 0M12 8V6M10.5 6h3M6 20h12'
+const METRIC_ICON: Record<MetricKpi['kind'], string> = { processes: PROCESS_ICON, preparation: POT_ICON, delivery: PLATE_ICON }
+
+// METRIC_COLUMNS = «el ancho de las cinco columnas» (categoría, tiempo promedio, procesos, demoras, con demora)
+const METRIC_COLUMNS = 'minmax(0, 1.25fr) minmax(0, 1.2fr) minmax(0, 0.75fr) minmax(0, 0.75fr) minmax(0, 1.6fr)'
+const METRIC_LINE = '1px solid #eef0f2'
+
+// metricSizes = «la letra de la tabla según cuántas categorías hay»: con pocas, filas altas y cifras grandes; con más
+// de 7, filas y cifras de arriba compactas (dense), para que hasta 10 quepan en la caja sin encoger la hoja
+function metricSizes(count: number) {
+  if (count <= 4) return { name: 17, avg: 24, small: 12.5, num: 20, bar: 10, pad: 6, dense: false }
+  if (count <= 7) return { name: 15.5, avg: 19, small: 12, num: 17, bar: 8, pad: 6, dense: false }
+  if (count <= 12) return { name: 14.5, avg: 15, small: 11, num: 15, bar: 7, pad: 3, dense: true }
+  return { name: 13.5, avg: 14, small: 10.5, num: 14, bar: 6, pad: 2, dense: true }
+}
+
+// limitLine = «límite 00:06:00», o «límite 00:16:00 · +00:01:42» si el promedio se pasó
+const limitLine = (row: MetricRow) => (row.limit ? `límite ${row.limit}${row.excess ? ` · +${row.excess}` : ''}` : null)
+
+// ShareBar = «la barra del porcentaje de procesos que tuvieron demora»
+function ShareBar({ share, height }: { share: number; height: number }) {
   return (
-    <div style={{ flex: '1 1 0', minWidth: size === 'landscape' ? 0 : 120, display: 'flex', flexDirection: 'column', gap: 4, padding: size === 'landscape' ? '14px 16px' : '10px 12px', background: warn ? WARN_BG : '#ffffff', borderRadius: 8, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.08)' }}>
-      <span style={{ fontSize: size === 'landscape' ? 13 : 12, fontWeight: 600, color: warn ? WARN : '#4b5563' }}>{label}</span>
-      <strong style={{ fontSize: size === 'landscape' ? 34 : 26, lineHeight: 1, fontWeight: 800, color: warn ? WARN : '#111827', fontVariantNumeric: 'tabular-nums' }}>{value}</strong>
+    <span aria-hidden='true' style={{ flex: 1, height, borderRadius: 99, background: '#e5e7eb', overflow: 'hidden' }}>
+      <span style={{ display: 'block', height: '100%', width: `${share > 0 ? Math.max(share * 100, 3) : 0}%`, borderRadius: 99, background: '#d97706' }} />
+    </span>
+  )
+}
+
+// MetricTile = «una de las tres cifras de arriba, con su icono»: a lo ancho, el icono a la izquierda (más bajas si la
+// tabla es larga: dense); a lo alto, encima
+function MetricTile({ kpi, size, dense = false }: { kpi: MetricKpi; size: 'landscape' | 'portrait'; dense?: boolean }) {
+  const landscape = size === 'landscape'
+  const tile = landscape ? (dense ? 36 : 42) : 30
+  const icon = (
+    <span style={{ flex: 'none', display: 'grid', placeItems: 'center', width: tile, height: tile, borderRadius: landscape ? 11 : 9, background: kpi.warn ? WARN_BG : '#f1f2f4', color: kpi.warn ? WARN : '#6b7280' }}>
+      <Glyph d={METRIC_ICON[kpi.kind]} size={landscape ? (dense ? 18 : 21) : 16} strokeWidth={1.8} />
+    </span>
+  )
+  const value = <b style={{ fontSize: landscape ? (dense ? 26 : 30) : 22, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums', color: kpi.warn ? WARN : '#111827' }}>{kpi.value}</b>
+  const label = <span style={{ fontSize: landscape ? 12.5 : 11, lineHeight: 1.3, fontWeight: 500, color: '#4b5563' }}>{kpi.label}</span>
+  return landscape ? (
+    <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: dense ? 12 : 14, padding: dense ? '9px 14px' : '14px 16px', borderRadius: 12, border: '1px solid #e6e8ec', background: '#ffffff' }}>
+      {icon}
+      <span style={{ display: 'flex', minWidth: 0, flexDirection: 'column', gap: 1 }}>{label}{value}</span>
+    </div>
+  ) : (
+    <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5, padding: 10, borderRadius: 12, border: '1px solid #e6e8ec', background: '#ffffff' }}>
+      {icon}{value}{label}
     </div>
   )
 }
 
-// Metrics = «el resumen de métricas»: tres cifras y, por categoría, el promedio frente a su límite, los procesos, las
-// demoras y el porcentaje de procesos que tuvieron demora, con su barra
+// Metrics = «el resumen de métricas»: las tres cifras y la tabla por categoría (a lo alto, la lista apilada)
 function Metrics({ block, size }: { block: Extract<Block, { type: 'metrics' }>; size: 'landscape' | 'portrait' }) {
   const landscape = size === 'landscape'
-  const cell: CSSProperties = { padding: landscape ? '9px 10px' : '7px 6px', textAlign: 'center', fontVariantNumeric: 'tabular-nums', borderBottom: '1px solid rgba(0,0,0,0.08)' }
+  const sz = metricSizes(block.rows.length)
+  const tiles = (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: landscape ? 10 : 6 }}>
+      {block.kpis.map(kpi => <MetricTile key={kpi.kind} kpi={kpi} size={size} dense={landscape && sz.dense} />)}
+    </div>
+  )
+  if (!landscape) return <MetricsList block={block} tiles={tiles} />
+  const head: CSSProperties = { textAlign: 'center' }
   return (
-    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-        {block.kpis.map(kpi => <Kpi key={kpi.label} label={kpi.label} value={kpi.value} warn={kpi.warn} size={size} />)}
-      </div>
-      <div style={{ overflowX: 'auto', borderRadius: 8, background: '#ffffff', boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.08)' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: landscape ? 14 : 12.5 }}>
-          <thead>
-            <tr style={{ background: '#e5e7eb' }}>
-              <th scope='col' style={{ ...cell, textAlign: 'left' }}>Categoría</th>
-              <th scope='col' style={cell}>Tiempo promedio</th>
-              <th scope='col' style={cell}>Procesos</th>
-              <th scope='col' style={cell}>Demoras</th>
-              <th scope='col' style={{ ...cell, width: landscape ? '28%' : undefined }}>Con demora</th>
-            </tr>
-          </thead>
-          <tbody>
-            {block.rows.map((row: MetricRow) => (
-              <tr key={row.name}>
-                <th scope='row' style={{ ...cell, textAlign: 'left', fontWeight: 700, textTransform: 'capitalize' }}>{row.name}</th>
-                <td style={cell}>
-                  <strong style={{ fontWeight: 800, color: row.overLimit ? WARN : '#111827' }}>{row.avg || '—'}</strong>
-                  {row.limit && <span style={{ display: 'block', fontSize: landscape ? 11.5 : 10.5, fontWeight: 500, color: '#6b7280' }}>límite {row.limit}</span>}
-                </td>
-                <td style={{ ...cell, fontWeight: 700 }}>{row.tickets}</td>
-                <td style={{ ...cell, fontWeight: 800, color: row.delays > 0 ? WARN : OK }}>{row.delays}</td>
-                <td style={cell}>
-                  {row.share === null ? '—' : (
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span aria-hidden='true' style={{ flex: 1, height: 8, borderRadius: 99, background: '#e5e7eb', overflow: 'hidden' }}>
-                        <span style={{ display: 'block', height: '100%', width: `${Math.max(row.share * 100, row.share > 0 ? 3 : 0)}%`, background: row.share > 0 ? '#d97706' : OK }} />
-                      </span>
-                      <span style={{ minWidth: 40, fontWeight: 700, textAlign: 'right' }}>{Math.round(row.share * 100)}%</span>
-                    </span>
+    <div style={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {tiles}
+      <div role='table' aria-label='Métricas por categoría' style={{ flex: 1, display: 'flex', flexDirection: 'column', borderRadius: 12, border: '1px solid #e5e7eb', background: '#ffffff', overflow: 'hidden' }}>
+        <div role='row' style={{ flex: 'none', height: 38, display: 'grid', gridTemplateColumns: METRIC_COLUMNS, alignItems: 'center', gap: 12, padding: '0 18px', background: '#f3f4f6', fontSize: 11.5, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#4b5563' }}>
+          <span role='columnheader'>Categoría</span>
+          <span role='columnheader' style={head}>Tiempo promedio</span>
+          <span role='columnheader' style={head}>Procesos</span>
+          <span role='columnheader' style={head}>Demoras</span>
+          <span role='columnheader' style={head}>Con demora</span>
+        </div>
+        {block.rows.length === 0 ? (
+          <p style={{ flex: 1, margin: 0, display: 'grid', placeItems: 'center', fontSize: 15, color: '#6b7280' }}>Sin categorías en este turno.</p>
+        ) : (
+          // Cada fila mide al menos lo que pide y se reparten el alto que sobra
+          <div role='rowgroup' style={{ flex: 1, display: 'grid', gridTemplateRows: `repeat(${block.rows.length}, minmax(min-content, 1fr))` }}>
+            {block.rows.map(row => (
+              // El interlineado va fijo: el 1,5 de la página haría las filas más altas y encogería la hoja antes de tiempo
+              <div role='row' key={row.name} style={{ display: 'grid', gridTemplateColumns: METRIC_COLUMNS, alignItems: 'center', gap: 12, padding: `${sz.pad}px 18px`, borderTop: METRIC_LINE, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>
+                <span role='rowheader' style={{ fontSize: sz.name, fontWeight: 700, color: '#111827', textTransform: 'capitalize' }}>{row.name}</span>
+                <span role='cell' style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: sz.dense ? 1 : 2, textAlign: 'center' }}>
+                  <b style={{ fontSize: sz.avg, lineHeight: 1.1, fontWeight: 800, color: row.overLimit ? WARN : '#111827' }}>{row.avg || '—'}</b>
+                  {row.limit && <span style={{ fontSize: sz.small, fontWeight: 500, color: row.overLimit ? WARN : '#6b7280' }}>{limitLine(row)}</span>}
+                </span>
+                <b role='cell' style={{ textAlign: 'center', fontSize: sz.num, fontWeight: 700, color: '#111827' }}>{row.tickets}</b>
+                <b role='cell' style={{ textAlign: 'center', fontSize: sz.num, fontWeight: 800, color: row.delays > 0 ? WARN : OK }}>{row.delays}</b>
+                <span role='cell' style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  {row.share === null ? <span style={{ flex: 1, textAlign: 'right', fontSize: sz.num, color: '#9ca3af' }}>—</span> : (
+                    <>
+                      <ShareBar share={row.share} height={sz.bar} />
+                      <b style={{ minWidth: 44, textAlign: 'right', fontSize: sz.num, fontWeight: 700, color: '#111827' }}>{Math.round(row.share * 100)}%</b>
+                    </>
                   )}
-                </td>
-              </tr>
+                </span>
+              </div>
             ))}
-          </tbody>
-        </table>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// MetricsList = «las métricas en el teléfono»: las tres cifras y una fila apilada por categoría
+function MetricsList({ block, tiles }: { block: Extract<Block, { type: 'metrics' }>; tiles: ReactNode }) {
+  return (
+    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {tiles}
+      <div style={{ borderRadius: 12, border: '1px solid #e5e7eb', background: '#ffffff', overflow: 'hidden' }}>
+        <div aria-hidden='true' style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '9px 12px', background: '#f3f4f6', fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#4b5563' }}>
+          <span>Categoría</span>
+          <span>Tiempo promedio</span>
+        </div>
+        {block.rows.length === 0 && <p style={{ margin: 0, padding: '14px 12px', fontSize: 13.5, color: '#6b7280' }}>Sin categorías en este turno.</p>}
+        <ul aria-label='Métricas por categoría' style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+          {block.rows.map(row => (
+            <li key={row.name} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '11px 12px', borderTop: METRIC_LINE, fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
+                <b style={{ fontSize: 15, fontWeight: 700, color: '#111827', textTransform: 'capitalize' }}>{row.name}</b>
+                <b style={{ fontSize: 17, fontWeight: 800, color: row.overLimit ? WARN : '#111827' }}>{row.avg || '—'}</b>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '2px 10px', fontSize: 12 }}>
+                <span style={{ color: '#4b5563' }}>
+                  {row.tickets} {row.tickets === 1 ? 'proceso' : 'procesos'} · <b style={{ color: row.delays > 0 ? WARN : OK }}>{row.delays} {row.delays === 1 ? 'demora' : 'demoras'}</b>
+                </span>
+                {row.limit && <span style={{ color: row.overLimit ? WARN : '#6b7280' }}>{limitLine(row)}</span>}
+              </div>
+              {row.share !== null && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <ShareBar share={row.share} height={6} />
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#111827' }}>{Math.round(row.share * 100)}% con demora</span>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   )

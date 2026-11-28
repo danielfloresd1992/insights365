@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import AlertWall from '@/components/AlertWall/AlertWall'
 import { PathIcon } from '@/components/PortalIcons'
@@ -6,6 +6,7 @@ import { LAYERS_ICON } from '@/components/TablesViewer/assets/icons'
 import TablesViewer from '@/components/TablesViewer/TablesViewer'
 import { useDocumentTitle } from '@/routes/landing/hook/useDocumentTitle'
 import { useMediaQuery } from '@/routes/landing/hook/useStillScene'
+import { useAppSelector } from '@/store/hooks'
 
 /*  EL PANEL EN VIVO (/en-vivo, con sesión)
  *
@@ -42,6 +43,26 @@ export default function LivePanelController() {
   const wide = useMediaQuery(WIDE_QUERY)
   const [view, setView] = useState<NarrowView>('wall')
   useDocumentTitle(t('live.documentTitle'))
+
+  // Una alerta abierta desde la campana con su mesa ocupada (store/slices/alertFocus) se enseña en el croquis: en el
+  // teléfono, se pasa a la pestaña del visor. Se ajusta al pintar, la primera vez que se ve cada una
+  const focus = useAppSelector(state => state.alertFocus.focus)
+  const [seenFocus, setSeenFocus] = useState<string | null>(null)
+  if (focus && focus.id !== seenFocus) {
+    setSeenFocus(focus.id)
+    setView('tables')
+  }
+
+  // Mientras se ven las pestañas de abajo, su alto queda en --bottom-bar: la campana flotante (components/Inbox) se
+  // pone encima de ellas en vez de taparlas
+  useEffect(() => {
+    if (wide) return
+    const root = window.document.documentElement
+    root.style.setProperty('--bottom-bar', '64px')
+    return () => {
+      root.style.removeProperty('--bottom-bar')
+    }
+  }, [wide])
 
   const views: { id: NarrowView; label: string; icon: string }[] = [
     { id: 'wall', label: t('wall.title'), icon: BELL_ICON },

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { alertKindOf } from '@/components/Inbox/alertKinds'
 import { ChevronLeftIcon, ChevronRightIcon, PathIcon } from '@/components/PortalIcons'
-import { useAppSelector } from '@/store/hooks'
+import { useAppDispatch, useAppSelector } from '@/store/hooks'
+import { alertFocusCleared } from '@/store/slices/alertFocus.slice'
+import type { StageAlert } from './assets/AlertCallout'
 import FloorPlanStage from './assets/FloorPlanStage'
 import { BROOM_ICON, FIRST_TOUCH_ICON, LAYERS_ICON, LIVE_ICON, OTHER_TOUCHES_ICON, ROTATIONS_ICON, SERVED_ICON } from './assets/icons'
 import { activityByTable, cyclesByTable, EMPTY_DAY, lastTouchOf, percent, sumDays, tableKey, tablesOf, unplacedRotations } from './hook/tableActivity'
@@ -22,6 +25,9 @@ import { useTableActivity } from './hook/useTableActivity'
  *    rotaciones) y otros toques (sobre los primeros); y las zonas, que filtran el plano y las cifras.
  *  Los datos: los croquis (hook/useFloorPlans) y las rotaciones del día operativo (hook/useTableActivity), al día por
  *  el socket. Las reglas de las cuentas, en hook/tableActivity.
+ *  Al abrir desde la campana un aviso cuya mesa sigue ocupada (store/slices/alertFocus), el visor pasa a su local, con
+ *  todas las zonas, y el plano marca la mesa y pone a su lado el recuadro de la alerta con su foto (assets/AlertCallout).
+ *  Cerrarlo quita la alerta.
  *
  *  En el móvil (por debajo de lg) cabe entero en la pantalla, sin desplazarse (propuesta B del lienzo «Visor de mesas
  *  a pantalla completa en el móvil»): sin el título ni la línea de «Hoy en todo el local», la posición del croquis
@@ -59,8 +65,18 @@ function Stat({ icon, label, short, value, note, live = false }: { icon: string;
   )
 }
 
+// agoOf = «hace 5 min» (o «ahora») para el recuadro de la alerta
+function agoOf(at: string, locale: string, justNow: string) {
+  const minutes = Math.floor((Date.now() - (Date.parse(at) || Date.now())) / 60_000)
+  if (minutes < 1) return justNow
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'always', style: 'short' })
+  return minutes < 60 ? relative.format(-minutes, 'minute') : relative.format(-Math.floor(minutes / 60), 'hour')
+}
+
 export default function TablesViewer({ className = '', autoLayout = false }: { className?: string; autoLayout?: boolean }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const dispatch = useAppDispatch()
+  const focus = useAppSelector(state => state.alertFocus.focus)
   const establishments = useAppSelector(state => state.establishments)
   const items = establishments.items
   // available = «ya llegaron los locales de quien entra» (los que le asignaron; si se están volviendo a pedir, valen los de antes)
@@ -79,6 +95,17 @@ export default function TablesViewer({ className = '', autoLayout = false }: { c
   const menu = useRef<HTMLDivElement>(null)
   const [zone, setZone] = useState<string | null>(null)
   const [table, setTable] = useState<string | null>(null)
+
+  // Una alerta nueva desde la campana: su local, con todas las zonas y sin mesa elegida. Se ajusta al pintar (no en un
+  // efecto) la primera vez que se ve cada una (seenFocus), como recomienda React para lo que depende de un cambio
+  const [seenFocus, setSeenFocus] = useState<string | null>(null)
+  if (focus && focus.id !== seenFocus) {
+    setSeenFocus(focus.id)
+    setChosenId(focus.establishment)
+    setZone(null)
+    setTable(null)
+    setMenuOpen(false)
+  }
 
   // legendRoom = «lo que mide la leyenda del plano, con su margen»: el plano deja ese hueco arriba para que la
   // leyenda no le tape nada, también cuando pasa a dos líneas en una columna estrecha
@@ -144,6 +171,22 @@ export default function TablesViewer({ className = '', autoLayout = false }: { c
   const planMeta = plan ? t('tables.planMeta', { tables: tables.length, zones: plan.zonas.length, seats }) : ''
 
   const zoneLabel = (id: string | null) => plan?.zonas.find(zona => zona.id === id)?.label ?? ''
+
+  // El recuadro de la alerta de la campana, si es de este local
+  const alertKind = focus ? alertKindOf(focus.category) : null
+  const stageAlert: StageAlert | null = focus && alertKind && current && focus.establishment === current._id
+    ? {
+        key: tableKey(focus.table),
+        table: focus.table.trim(),
+        image: focus.image,
+        icon: alertKind.icon,
+        color: alertKind.color,
+        label: t(alertKind.labelKey),
+        title: focus.title,
+        when: agoOf(focus.at, i18n.resolvedLanguage === 'en' ? 'en' : 'es', t('inbox.justNow')),
+        onClose: () => dispatch(alertFocusCleared()),
+      }
+    : null
 
   const option = (item: (typeof items)[number], has: boolean) => {
     const on = current?._id === item._id
@@ -260,7 +303,7 @@ export default function TablesViewer({ className = '', autoLayout = false }: { c
                   <span className='inline-flex items-center gap-1.5'><span className='table-blink table-blink-yellow grid h-4 w-4 place-items-center rounded-[4px] bg-[#e9b949] text-[#2b2418] ring-1 ring-portal-ring [--blink-inset:2px]'><PathIcon d={BROOM_ICON} size={11} strokeWidth={2.4} /></span>{t('tables.phase.limpieza')}</span>
                   <span className='inline-flex items-center gap-1.5'><span className='grid h-4 min-w-[18px] place-items-center rounded-full bg-portal-ink px-1 text-[11px] font-bold text-portal-page'>2</span>{t('tables.legendCount')}</span>
                 </div>
-                <FloorPlanStage plan={plan} byTable={byTable} cycles={cycles} zone={zone} selected={table} onSelect={setTable} topRoom={legendRoom} lastTouch={lastTouch} autoLayout={autoLayout} />
+                <FloorPlanStage plan={plan} byTable={byTable} cycles={cycles} zone={zone} selected={table} onSelect={setTable} topRoom={legendRoom} lastTouch={lastTouch} autoLayout={autoLayout} alert={stageAlert} />
               </div>
 
               <section aria-label={t('tables.statsLabel')} className='flex flex-col gap-1.5'>

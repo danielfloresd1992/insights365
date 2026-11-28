@@ -81,6 +81,8 @@
   --family-protocolo: #66625c;
   --family-local: #7d621b;
   --family-otra: #564e40;
+  /* Las incidencias en la campana (components/Inbox): azul, para no confundirse con el rojo de las demoras */
+  --alert-incident: #0369a1;
 }
 
 .dark {
@@ -91,6 +93,7 @@
   --family-protocolo: #bdb6a8;
   --family-local: #d2b158;
   --family-otra: #b3aa96;
+  --alert-incident: #7cc4f5;
 }
 
 /*  EL MODO CLARO DEL PORTAL: MARFIL (propuesta A del lienzo «Modo claro con menos blanco», elegida por el usuario)
@@ -282,6 +285,74 @@ html.dark body {
   .route-progress {
     width: 100%;
     animation: route-progress-in 0s linear 150ms both;
+  }
+}
+
+/*  LA CAMPANA FLOTANTE (components/Inbox)
+ *
+ *  Mientras haya alertas sin leer la campana se balancea (inbox-swing, con pausas) y lanza un anillo (inbox-pulse).
+ *  La caja y la tarjeta de una alerta nueva suben al aparecer (inbox-rise) y el punto de «Nueva alerta» parpadea
+ *  (inbox-blink). Con movimiento reducido, todo quieto.
+ */
+@keyframes inbox-swing {
+  0%, 56%, 100% { transform: rotate(0); }
+  6% { transform: rotate(18deg); }
+  14% { transform: rotate(-15deg); }
+  22% { transform: rotate(11deg); }
+  30% { transform: rotate(-8deg); }
+  38% { transform: rotate(4deg); }
+  46% { transform: rotate(-2deg); }
+}
+
+@keyframes inbox-pulse {
+  from { transform: scale(1); opacity: 0.75; }
+  to { transform: scale(1.85); opacity: 0; }
+}
+
+@keyframes inbox-rise {
+  from { transform: translateY(12px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes inbox-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.inbox-swing {
+  transform-origin: 50% 14%;
+  animation: inbox-swing 2.8s ease-in-out infinite;
+}
+
+.inbox-pulse {
+  animation: inbox-pulse 1.9s ease-out infinite;
+}
+
+.inbox-rise {
+  animation: inbox-rise 0.3s ease-out both;
+}
+
+.inbox-blink {
+  animation: inbox-blink 1.2s ease-in-out infinite;
+}
+
+/* El marco ámbar que late alrededor de la mesa de una alerta abierta desde la campana (TablesViewer/FloorPlanStage) */
+@keyframes table-alert-ring {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(1.06); }
+}
+
+.table-alert-ring {
+  animation: table-alert-ring 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inbox-swing,
+  .inbox-pulse,
+  .inbox-rise,
+  .inbox-blink,
+  .table-alert-ring {
+    animation: none;
   }
 }
 

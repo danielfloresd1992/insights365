@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { FloorPlan } from '@/ajax/tables.ajax'
 import { PathIcon } from '@/components/PortalIcons'
 import { EMPTY_DAY, isTable, phaseOf, tableKey, type LastTouch, type TableCycle, type TableDay, type TablePhase } from '../hook/tableActivity'
+import AlertCallout, { type StageAlert } from './AlertCallout'
 import { BROOM_ICON, SERVED_ICON } from './icons'
 import ManagerWalker, { type ManagerSpot } from './ManagerWalker'
 import RotationCard from './RotationCard'
@@ -25,6 +26,9 @@ import RotationCard from './RotationCard'
  *  Al lado de la mesa del último toque de gerente del día, mientras siga ocupada, está el gerente en píxeles
  *  (ManagerWalker): a su izquierda, a su derecha, debajo o encima, en el primer sitio libre. Con cada toque nuevo camina
  *  a la mesa; su cartel sale al pasarle el ratón.
+ *  Con una alerta abierta desde la campana (alert), su mesa lleva un marco ámbar que late y, a su lado, el recuadro de
+ *  la alerta con su foto (AlertCallout), colocado como la tarjeta de la mesa; mientras está, esa mesa no saca su
+ *  tarjeta, para no taparlo.
  *
  *  @param plan      el croquis
  *  @param byTable   lo de hoy de cada mesa, por su tableKey
@@ -39,6 +43,7 @@ import RotationCard from './RotationCard'
  *                     mueve entera, en filas y en el orden en que se leen, sin tocar cómo están sus mesas
  *                     (packedLayouts). Solo si así crecen bastante (PACK_GAIN), o si el croquis tal cual está
  *                     apretado (crowded: nombres que pisan otra zona) y repartido apenas encogen (PACK_KEEP)
+ *  @param alert       la alerta abierta desde la campana en una mesa de este croquis, o null
  */
 type FloorPlanStageProps = {
   plan: FloorPlan
@@ -50,6 +55,7 @@ type FloorPlanStageProps = {
   topRoom: number
   lastTouch: LastTouch | null
   autoLayout?: boolean
+  alert?: StageAlert | null
 }
 
 // MANAGER_GAP = «la separación entre el gerente y su mesa», en unidades del croquis; MANAGER_RATIO = «su ancho frente
@@ -62,6 +68,8 @@ const PLATE_PAD = 14
 const LABEL_ROOM = 44// CARD_WIDTH = «el ancho de la tarjeta de una mesa» (RotationCard) y CARD_GAP = «su separación de la mesa»
 const CARD_WIDTH = 280
 const CARD_GAP = 10
+// CALLOUT_WIDTH = «el ancho del recuadro de una alerta» (AlertCallout), al lado de su mesa como la tarjeta
+const CALLOUT_WIDTH = 272
 
 // LOOK = «el aspecto de una mesa según su fase» y BLINK = «las fases que titilan, y con qué color»
 const GREEN = 'bg-[#29c50c] text-[#0d2a06]'
@@ -198,7 +206,30 @@ function turnPlan(plan: FloorPlan): FloorPlan {
   }
 }
 
-export default function FloorPlanStage({ plan, byTable, cycles, zone, selected, onSelect, topRoom, lastTouch, autoLayout = false }: FloorPlanStageProps) {
+// TableEdges = «dónde está una mesa en el recuadro del visor», en píxeles de pantalla
+type TableEdges = { leftX: number; rightX: number; topY: number; bottomY: number }
+
+// sideOf = «dónde va algo de ese ancho y ese alto al lado de una mesa», sin salirse del recuadro por ningún lado: a la
+// izquierda si la mesa está en la mitad derecha (y al revés), centrado en ella. Si a ningún lado cabe (un visor
+// estrecho, el teléfono), debajo de la mesa o, si tampoco, encima, para no taparla
+function sideOf(edges: TableEdges, boxSize: { width: number; height: number }, width: number, height: number): CSSProperties {
+  const clampX = (x: number) => Math.min(Math.max(x, 8), Math.max(8, boxSize.width - width - 8))
+  const clampY = (y: number) => Math.min(Math.max(y, 8), Math.max(8, boxSize.height - height - 8))
+  const roomLeft = edges.leftX - CARD_GAP - 8
+  const roomRight = boxSize.width - edges.rightX - CARD_GAP - 8
+  if (roomLeft >= width || roomRight >= width) {
+    const preferLeft = (edges.leftX + edges.rightX) / 2 >= boxSize.width / 2
+    const goLeft = preferLeft ? roomLeft >= width : roomRight < width
+    const x = goLeft ? edges.leftX - CARD_GAP - width : edges.rightX + CARD_GAP
+    return { left: clampX(x), top: clampY((edges.topY + edges.bottomY) / 2 - height / 2) }
+  }
+  const x = clampX((edges.leftX + edges.rightX) / 2 - width / 2)
+  const below = edges.bottomY + CARD_GAP
+  if (below + height <= boxSize.height - 8) return { left: x, top: below }
+  return { left: x, top: clampY(edges.topY - CARD_GAP - height) }
+}
+
+export default function FloorPlanStage({ plan, byTable, cycles, zone, selected, onSelect, topRoom, lastTouch, autoLayout = false, alert = null }: FloorPlanStageProps) {
   const { t } = useTranslation()
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -212,6 +243,15 @@ export default function FloorPlanStage({ plan, byTable, cycles, zone, selected, 
     if (!node) return
     cardObserver.current = new ResizeObserver(() => setCardHeight(node.offsetHeight))
     cardObserver.current.observe(node)
+  }, [])
+  // calloutHeight = «el alto del recuadro de la alerta», medido igual
+  const [calloutHeight, setCalloutHeight] = useState(290)
+  const calloutObserver = useRef<ResizeObserver | null>(null)
+  const watchCallout = useCallback((node: HTMLDivElement | null) => {
+    calloutObserver.current?.disconnect()
+    if (!node) return
+    calloutObserver.current = new ResizeObserver(() => setCalloutHeight(node.offsetHeight))
+    calloutObserver.current.observe(node)
   }, [])
 
   // Se vuelve a medir el hueco cada vez que cambia de tamaño
@@ -251,18 +291,20 @@ export default function FloorPlanStage({ plan, byTable, cycles, zone, selected, 
   // La tarjeta: la de la mesa bajo el ratón o, si no hay, la de la elegida. Va al lado de la mesa (a la izquierda si
   // la mesa está en la mitad derecha, y al revés), centrada en ella y sin salirse del plano por ningún lado: para eso
   // se mide su alto de verdad (cardHeight, con un ResizeObserver)
-  const shown = hovered ?? selected
+  const edgesOf = (piece: { x: number; y: number; w: number; h: number }): TableEdges => ({
+    leftX: left + piece.x * scale,
+    rightX: left + (piece.x + piece.w) * scale,
+    topY: top + piece.y * scale,
+    bottomY: top + (piece.y + piece.h) * scale,
+  })
+  // La alerta abierta desde la campana: su mesa (si está en este croquis) y el sitio de su recuadro
+  const alertPiece = alert ? drawn.piezas.find(piece => isTable(piece) && tableKey(piece.label) === alert.key) ?? null : null
+  const calloutStyle = alertPiece && scale > 0 ? sideOf(edgesOf(alertPiece), size, CALLOUT_WIDTH, calloutHeight) : null
+  // La mesa con el recuadro no saca su tarjeta: irían en el mismo sitio
+  const hoveredOrSelected = hovered ?? selected
+  const shown = alertPiece && hoveredOrSelected === alert?.key ? null : hoveredOrSelected
   const shownPiece = shown ? drawn.piezas.find(piece => isTable(piece) && tableKey(piece.label) === shown) ?? null : null
-  let cardStyle: CSSProperties | null = null
-  if (shownPiece && scale > 0) {
-    const leftX = left + shownPiece.x * scale
-    const rightX = left + (shownPiece.x + shownPiece.w) * scale
-    const centerY = top + (shownPiece.y + shownPiece.h / 2) * scale
-    const side = (leftX + rightX) / 2 >= size.width / 2 ? leftX - CARD_GAP - CARD_WIDTH : rightX + CARD_GAP
-    const x = Math.min(Math.max(side, 8), Math.max(8, size.width - CARD_WIDTH - 8))
-    const y = Math.min(Math.max(centerY - cardHeight / 2, 8), Math.max(8, size.height - cardHeight - 8))
-    cardStyle = { left: x, top: y }
-  }
+  const cardStyle = shownPiece && scale > 0 ? sideOf(edgesOf(shownPiece), size, CARD_WIDTH, cardHeight) : null
 
   // El gerente: del alto de la mesa (el lado corto, si la mesa es alargada), al lado de la mesa del último toque. Se
   // prueba en este orden: a la izquierda y a la derecha (con los pies a la altura de los de la mesa), debajo y encima
@@ -350,6 +392,14 @@ export default function FloorPlanStage({ plan, byTable, cycles, zone, selected, 
               </button>
             )
           })}
+          {/* El marco ámbar que late alrededor de la mesa de la alerta */}
+          {alertPiece && (
+            <span
+              aria-hidden='true'
+              className='table-alert-ring pointer-events-none absolute rounded-[16px] border-[5px] border-[#f2a20c]'
+              style={{ left: alertPiece.x - 6, top: alertPiece.y - 6, width: alertPiece.w + 12, height: alertPiece.h + 12 }}
+            />
+          )}
         </div>
       )}
 
@@ -369,6 +419,12 @@ export default function FloorPlanStage({ plan, byTable, cycles, zone, selected, 
           dimmed={zone !== null && touchedPiece.zona !== zone}
           hidden={!lastTouch.occupied}
         />
+      )}
+
+      {alert && alertPiece && calloutStyle && (
+        <div ref={watchCallout} className='absolute z-20' style={{ ...calloutStyle, width: CALLOUT_WIDTH }}>
+          <AlertCallout alert={alert} />
+        </div>
       )}
 
       {shownPiece && cardStyle && (

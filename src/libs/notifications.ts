@@ -1,24 +1,21 @@
-/*  LOS AVISOS DEL SISTEMA (notificaciones) EN ESCRITORIO, ANDROID E iOS
+/*  LOS AVISOS DEL SISTEMA (notificaciones) EN ESCRITORIO, ANDROID E iOS: permiso, service worker y sonido
  *
- *  Pone en el sistema operativo un aviso por cada alerta nueva que llega por el socket (layouts/hook/
- *  useAlertNotifications). No es Web Push: no hay servidor de avisos ni suscripciones. Los avisos salen de la página
- *  mientras el portal está abierto, aunque esté en otra pestaña, minimizado o detrás de otra app. Con el navegador
- *  cerrado, o con el móvil bloqueado un rato (el sistema congela la página y el socket se corta), no llega nada.
- *
- *  Cada plataforma tiene lo suyo, y este archivo lo resuelve para que quien lo use no tenga que saberlo:
- *  - Escritorio (Chrome, Edge, Firefox, Safari): vale `new Notification`, pero se prefiere el service worker
- *    (public/sw.js), que al pulsar el aviso vuelve a la pestaña del portal.
- *  - Android (Chrome y compañía): `new Notification` no existe ahí (lanza TypeError); solo el service worker puede
- *    mostrarlos. Admite foto grande (image) y el icono pequeño de la barra (badge).
+ *  Los avisos llegan por Web Push (libs/push): la API los manda y el service worker (public/sw.js) los enseña aunque
+ *  el portal esté cerrado. Solo las demoras e incidencias de los locales asignados a quien entra. Aquí está lo que
+ *  hace falta para que eso funcione en cada plataforma:
+ *  - Escritorio (Chrome, Edge, Firefox, Safari): el service worker los recibe con el navegador abierto, aunque no haya
+ *    ninguna pestaña del portal.
+ *  - Android (Chrome y compañía): igual, y con el móvil bloqueado. Admite el icono pequeño de la barra (badge).
  *  - iPhone y iPad (iOS 16.4 o más): solo dentro de la app añadida a la pantalla de inicio y abierta desde su icono
- *    (public/manifest.webmanifest); en Safari normal no existen. Siempre por el service worker.
+ *    (public/manifest.webmanifest); en Safari normal no existen.
  *  El permiso se pide siempre al tocar un botón (requestNotifications): iOS lo exige y los demás lo agradecen.
  *  Todo necesita una página segura (https, o localhost mientras se desarrolla).
  *
- *  EL SONIDO: cada aviso suena en la página (playAlertSound), dos notas cortas generadas aquí con Web Audio, sin
- *  archivo. No se fía del sonido del sistema, que muchas veces no suena (Windows sin sonido de avisos, «No molestar»).
- *  Los navegadores no dejan sonar una página hasta que se la toca una vez: unlockAlertSound se engancha al primer
- *  clic, toque o tecla (useAlertNotifications) y desde ahí ya suena. En iPhone, el interruptor de silencio lo calla.
+ *  EL SONIDO: con el portal abierto, cada alerta que llega suena además en la página (playAlertSound, desde
+ *  components/Inbox), dos notas cortas generadas aquí con Web Audio, sin archivo: el sonido del sistema muchas veces
+ *  no suena (Windows sin sonido de avisos, «No molestar»). Los navegadores no dejan sonar una página hasta que se la
+ *  toca una vez: unlockAlertSound se engancha al primer clic, toque o tecla (layouts/hook/usePushSync). En iPhone, el
+ *  interruptor de silencio lo calla.
  */
 
 // NotificationPlatform = «dónde corre el portal», por lo que cambia en cada uno
@@ -32,17 +29,8 @@ export type NotificationPlatform = 'ios' | 'android' | 'desktop'
 //   unsupported  este navegador no tiene avisos del sistema (o la página no es segura)
 export type NotificationSupport = 'ready' | 'ask' | 'denied' | 'ios-install' | 'unsupported'
 
-// SystemNotice = «un aviso»: título y texto, la etiqueta que lo identifica (el mismo tag reemplaza al anterior en vez
-// de apilarse), a dónde lleva al pulsarlo y, si hay, una foto
-export type SystemNotice = { title: string; body: string; tag: string; url?: string; image?: string | null }
-
 // WORKER_URL = «el service worker de los avisos», en public/: se sirve en la raíz para que valga para todo el portal
 const WORKER_URL = '/sw.js'
-// ICON = «el icono del aviso» y BADGE = «el icono pequeño de la barra de Android» (solo su silueta)
-const ICON = '/icons/icon-192.png'
-const BADGE = '/icons/badge-96.png'
-// DEFAULT_URL = «a dónde lleva un aviso al pulsarlo, si no dice otra cosa»
-const DEFAULT_URL = '/en-vivo'
 
 /** Dónde corre el portal. iPadOS se presenta como un Mac: se le nota en la pantalla táctil. */
 export function notificationPlatform(): NotificationPlatform {
@@ -148,40 +136,4 @@ export function playAlertSound() {
     tone.start(at)
     tone.stop(at + NOTE_S + 0.05)
   })
-}
-
-/** Pone un aviso en el sistema. Devuelve si salió: sin permiso, o sin manera de mostrarlo, no hace nada. */
-export async function showNotice(notice: SystemNotice): Promise<boolean> {
-  if (notificationSupport() !== 'ready') return false
-  // image y renotify no están en los tipos del DOM, pero Chrome los usa: la foto grande y que vuelva a sonar
-  const options: NotificationOptions & { image?: string; renotify?: boolean } = {
-    body: notice.body,
-    tag: notice.tag,
-    icon: ICON,
-    badge: BADGE,
-    lang: document.documentElement.lang || undefined,
-    data: { url: notice.url ?? DEFAULT_URL },
-  }
-  if (notice.image) options.image = notice.image
-
-  const worker = await notificationWorker()
-  if (worker) {
-    try {
-      await worker.showNotification(notice.title, options)
-      return true
-    } catch {
-      // Sigue abajo: en escritorio todavía queda el aviso de la página
-    }
-  }
-  if (notificationPlatform() !== 'desktop') return false
-  try {
-    const shown = new Notification(notice.title, options)
-    shown.onclick = () => {
-      window.focus()
-      shown.close()
-    }
-    return true
-  } catch {
-    return false
-  }
 }
