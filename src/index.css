@@ -250,6 +250,41 @@ html.dark body {
   }
 }
 
+/*  LA BARRA DE CARGA AL CAMBIAR DE PANTALLA (layouts/assets/RouteProgress)
+ *
+ *  Una franja que cruza de izquierda a derecha. Aparece a los 150 ms (route-progress-in, sin duración y con relleno
+ *  hacia atrás: invisible durante el retraso), así que una carga corta no se llega a ver. Con movimiento reducido, la
+ *  franja queda quieta a todo lo ancho.
+ */
+@keyframes route-progress-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes route-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.route-progress {
+  animation: route-progress-in 0s linear 150ms both, route-progress 1.1s ease-in-out 150ms infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-progress {
+    width: 100%;
+    animation: route-progress-in 0s linear 150ms both;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .table-blink {
     animation: none;

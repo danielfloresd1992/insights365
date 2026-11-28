@@ -4,6 +4,7 @@ import type { Messages } from './es'
 export const en: Messages = {
   portal: {
     checkingSession: 'Checking your session…',
+    loadingPage: 'Loading the screen…',
     skipToContent: 'Skip to content',
     navLabel: 'Portal',
     livePanel: 'Live panel',

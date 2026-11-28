@@ -1,14 +1,18 @@
+import type { ComponentType } from 'react'
 import { Navigate, createBrowserRouter } from 'react-router'
-import AppLayout from '@/layouts/AppLayout'
-import PortalLayout from '@/layouts/PortalLayout'
-import AccessController from '@/routes/access/access.controller'
-import ForgotController from '@/routes/access/forgot.controller'
-import ResetController from '@/routes/access/reset.controller'
-import LivePanelController from '@/routes/livePanel/livePanel.controller'
-import NotFound from '@/routes/notFound/NotFound'
-import ShiftReportsController from '@/routes/shiftReports/shiftReports.controller'
-import WeeklyReportController from '@/routes/weeklyReport/weeklyReport.controller'
-import LandingFallback from './LandingFallback'
+import { AccessFallback, LandingFallback, PageFallback, PortalFallback } from './RouteFallbacks'
+import {
+  loadAccess,
+  loadAppLayout,
+  loadForgot,
+  loadLanding,
+  loadLivePanel,
+  loadNotFound,
+  loadPortalLayout,
+  loadReset,
+  loadShiftReports,
+  loadWeeklyReport,
+} from './routeModules'
 
 /*  LAS RUTAS DEL PORTAL (React Router, modo datos)
  *
@@ -22,12 +26,16 @@ import LandingFallback from './LandingFallback'
  *  Cada pantalla nueva va en routes/<nombre>/ con su <nombre>.controller.tsx, y se registra aquí. La última, '*',
  *  recoge lo que no existe.
  *
- *  Las portadas se cargan aparte (lazy): traen Three.js, que pesa más que todo lo demás junto, y el portal no lo
- *  necesita.
+ *  TODAS las rutas se cargan aparte (lazy, con las funciones de routeModules.ts): la carga inicial trae solo lo común,
+ *  y cada pantalla su código al abrirse. Las portadas traen además Three.js, que pesa más que todo lo demás junto.
+ *  - En la primera carga, el router espera el código de la ruta (y el de su marco, en paralelo) enseñando su
+ *    hydrateFallbackElement (RouteFallbacks.tsx). Basta con ponerlo en la ruta de arriba: el del marco tapa también a
+ *    sus pantallas.
+ *  - Una pantalla nueva se registra con page(loadX) y su loadX en routeModules.ts.
  */
 
-// loadLanding = «trae el código de las portadas solo cuando se abre una»
-const loadLanding = () => import('@/routes/landing/landing.controller')
+// page = «la ruta que exporta su pantalla por defecto», cargada aparte
+const page = (load: () => Promise<{ default: ComponentType }>) => async () => ({ Component: (await load()).default })
 
 export const router = createBrowserRouter([
   {
@@ -37,24 +45,26 @@ export const router = createBrowserRouter([
   },
   {
     path: '/portadas/:variant?',
-    lazy: async () => ({ Component: (await loadLanding()).default }),
+    lazy: page(loadLanding),
     hydrateFallbackElement: <LandingFallback />,
   },
-  { path: '/acceso', element: <AccessController /> },
-  { path: '/acceso/recuperar', element: <ForgotController /> },
-  { path: '/acceso/restablecer', element: <ResetController /> },
+  { path: '/acceso', lazy: page(loadAccess), hydrateFallbackElement: <AccessFallback /> },
+  { path: '/acceso/recuperar', lazy: page(loadForgot), hydrateFallbackElement: <AccessFallback /> },
+  { path: '/acceso/restablecer', lazy: page(loadReset), hydrateFallbackElement: <AccessFallback /> },
   {
-    element: <PortalLayout />,
+    lazy: page(loadPortalLayout),
+    hydrateFallbackElement: <PortalFallback />,
     children: [
-      { path: '/en-vivo', element: <LivePanelController /> },
-      { path: '/reportes', element: <WeeklyReportController /> },
-      { path: '/reportes-turno', element: <ShiftReportsController /> },
+      { path: '/en-vivo', lazy: page(loadLivePanel) },
+      { path: '/reportes', lazy: page(loadWeeklyReport) },
+      { path: '/reportes-turno', lazy: page(loadShiftReports) },
       { path: '/muro', element: <Navigate to='/en-vivo' replace /> },
       { path: '/inicio', element: <Navigate to='/en-vivo' replace /> },
     ],
   },
   {
-    element: <AppLayout />,
-    children: [{ path: '*', element: <NotFound /> }],
+    lazy: page(loadAppLayout),
+    hydrateFallbackElement: <PageFallback />,
+    children: [{ path: '*', lazy: page(loadNotFound) }],
   },
 ])

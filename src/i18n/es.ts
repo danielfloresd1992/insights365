@@ -7,6 +7,7 @@
 export const es = {
   portal: {
     checkingSession: 'Comprobando la sesión…',
+    loadingPage: 'Cargando la pantalla…',
     skipToContent: 'Saltar al contenido',
     navLabel: 'Portal',
     livePanel: 'Panel en vivo',

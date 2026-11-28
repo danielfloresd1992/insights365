@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { loadLivePanel, loadPortalLayout, preloadWhenIdle } from '@/app/routeModules'
 import { safeReturnPath, useSessionCheck } from '@/layouts/hook/useSessionCheck'
 import { useDocumentTitle } from '@/routes/landing/hook/useDocumentTitle'
 import LoginForm from './assets/LoginForm'
@@ -9,6 +11,7 @@ import { useLogin } from './hook/useLogin'
  *  Si ya hay sesión, salta a donde iba (?volver=) o al panel en vivo. Si no, el formulario de correo y contraseña; al entrar,
  *  lo mismo. Mientras se comprueba la sesión no enseña nada, para que el formulario no parpadee. Si se llega de crear
  *  una contraseña nueva (/acceso/restablecer), el formulario lo confirma arriba.
+ *  Mientras se escribe, se piden ya el marco del portal y el panel en vivo (app/routeModules.ts), para entrar sin espera.
  */
 
 // AFTER_LOGIN = «a dónde se va al entrar si nadie dijo otra cosa»
@@ -26,6 +29,7 @@ export default function AccessController() {
   const { status } = useSessionCheck()
   const form = useLogin(() => navigate(returnPath, { replace: true }))
   useDocumentTitle('Iniciar sesión · insights365')
+  useEffect(() => preloadWhenIdle(loadPortalLayout, loadLivePanel), [])
 
   if (status === 'signedIn') return <Navigate to={returnPath} replace />
   // Mientras tanto, los mismos dos fondos del formulario (marfil y tinta), para que no destelle en blanco
