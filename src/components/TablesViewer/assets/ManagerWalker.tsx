@@ -7,8 +7,9 @@ import type { LastTouch } from '../hook/tableActivity'
  *  Un muñeco de píxeles al estilo de las consolas de 8 bits, del alto de la mesa y vestido de gerente (camisa verde
  *  lima de manga larga con placa dorada y pantalón negro), que se pone al lado de la mesa del último toque de gerente del
  *  día. Cuando llega un toque en otra mesa, camina solo hasta ella: primero de lado y luego de frente, con las piernas
- *  alternando. Quieto, respira (sube y baja un píxel). Solo se ve mientras la mesa de ese toque sigue ocupada: al
- *  desocuparse se esconde, y con el toque siguiente sale andando desde donde estaba.
+ *  alternando. Quieto, respira (sube y baja un píxel). Va a la última mesa tocada de las que siguen ocupadas: si esa
+ *  se desocupa, camina a la anterior que siga ocupada; si no queda ninguna, se esconde, y con el toque siguiente sale
+ *  andando desde donde estaba.
  *  Su cartel, «Última mesa tocada por el Gerente» con la mesa, quién y a qué hora, sale solo al pasarle el ratón (o al
  *  enfocarlo con el teclado: el muñeco se puede enfocar y el lector de pantalla lee el cartel), del lado contrario a la
  *  mesa para no taparla, y del otro si ahí no cabe.
@@ -23,7 +24,7 @@ import type { LastTouch } from '../hook/tableActivity'
  *  @param width, height  lo que mide el visor, para que el cartel no se salga
  *  @param topRoom  la franja de arriba que tapa la leyenda: el cartel no se mete en ella
  *  @param dimmed   la mesa es de otra zona que la elegida: el muñeco se apaga y el cartel se calla
- *  @param hidden   la mesa del último toque ya no está ocupada: no se pinta (pero recuerda dónde estaba)
+ *  @param hidden   ninguna mesa con toque sigue ocupada: no se pinta (pero recuerda dónde estaba)
  */
 export type ManagerSpot = { key: string; x: number; y: number; w: number; h: number; tagBelow: boolean }
 

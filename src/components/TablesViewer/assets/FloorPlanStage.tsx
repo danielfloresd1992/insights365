@@ -26,6 +26,9 @@ import RotationCard from './RotationCard'
  *  Al lado de la mesa del último toque de gerente del día, mientras siga ocupada, está el gerente en píxeles
  *  (ManagerWalker): a su izquierda, a su derecha, debajo o encima, en el primer sitio libre. Con cada toque nuevo camina
  *  a la mesa; su cartel sale al pasarle el ratón.
+ *  Una mesa ocupada cuya rotación ya tiene un toque de gerente lleva detrás una aurora verde: un brillo suave que
+ *  respira, un anillo con su forma y una onda que se expande y se apaga, como los pines de la portada (.touch-aurora,
+ *  en index.css). Así se ve de un vistazo qué mesas ya visitó el gerente.
  *  Con una alerta abierta desde la campana (alert), su mesa lleva un marco ámbar que late y, a su lado, el recuadro de
  *  la alerta con su foto (AlertCallout), colocado como la tarjeta de la mesa; mientras está, esa mesa no saca su
  *  tarjeta, para no taparlo.
@@ -38,7 +41,8 @@ import RotationCard from './RotationCard'
  *  @param onSelect  elegir una mesa (o soltarla, con null)
  *  @param topRoom   la franja de arriba que se deja libre para la leyenda del visor, en píxeles de pantalla (la mide
  *                   el visor: crece si la leyenda pasa a dos líneas)
- *  @param lastTouch  el último toque de gerente del día (la mesa, quién y a qué hora), o null si no hubo
+ *  @param lastTouch  el último toque de gerente del día en una mesa ocupada (la mesa, quién y a qué hora), o null si no
+ *                    hubo ninguno
  *  @param autoLayout  repartir las zonas solas para que las mesas salgan más grandes (en el móvil): cada zona se
  *                     mueve entera, en filas y en el orden en que se leen, sin tocar cómo están sus mesas
  *                     (packedLayouts). Solo si así crecen bastante (PACK_GAIN), o si el croquis tal cual está
@@ -59,9 +63,11 @@ type FloorPlanStageProps = {
 }
 
 // MANAGER_GAP = «la separación entre el gerente y su mesa», en unidades del croquis; MANAGER_RATIO = «su ancho frente
-// a su alto» (el muñeco es de 16 × 20 píxeles)
+// a su alto» (el muñeco es de 16 × 20 píxeles); MANAGER_SCALE = «cuánto más alto que la mesa» (un 20 %, pedido del
+// usuario: al alto de la mesa se veía pequeño)
 const MANAGER_GAP = 6
 const MANAGER_RATIO = 0.8
+const MANAGER_SCALE = 1.2
 
 // PLATE_PAD = «cuánto sobresale la placa de una zona de sus mesas», LABEL_ROOM = «el sitio de su nombre, encima»
 const PLATE_PAD = 14
@@ -306,14 +312,14 @@ export default function FloorPlanStage({ plan, byTable, cycles, zone, selected, 
   const shownPiece = shown ? drawn.piezas.find(piece => isTable(piece) && tableKey(piece.label) === shown) ?? null : null
   const cardStyle = shownPiece && scale > 0 ? sideOf(edgesOf(shownPiece), size, CARD_WIDTH, cardHeight) : null
 
-  // El gerente: del alto de la mesa (el lado corto, si la mesa es alargada), al lado de la mesa del último toque. Se
+  // El gerente: un 20 % más alto que la mesa (su lado corto, si es alargada), al lado de la mesa del último toque. Se
   // prueba en este orden: a la izquierda y a la derecha (con los pies a la altura de los de la mesa), debajo y encima
   // (centrado). Se queda en el primer sitio libre; si no hay ninguno, en el primero que no se sale del plano aunque
   // pise otra pieza; y si todos se salen, a la izquierda
   const touchedPiece = lastTouch ? drawn.piezas.find(piece => isTable(piece) && tableKey(piece.label) === lastTouch.key) ?? null : null
   let managerSpot: ManagerSpot | null = null
   if (lastTouch && touchedPiece) {
-    const h = Math.min(touchedPiece.w, touchedPiece.h) - 6
+    const h = Math.round((Math.min(touchedPiece.w, touchedPiece.h) - 6) * MANAGER_SCALE)
     const w = Math.round(h * MANAGER_RATIO)
     const feet = touchedPiece.y + touchedPiece.h - 3 - h
     const centered = touchedPiece.x + (touchedPiece.w - w) / 2
@@ -344,6 +350,21 @@ export default function FloorPlanStage({ plan, byTable, cycles, zone, selected, 
                   {plate.label}
                 </span>
               </div>
+            )
+          })}
+          {/* La aurora verde de las mesas con toque de gerente, detrás de ellas */}
+          {drawn.piezas.map(piece => {
+            if (!isTable(piece)) return null
+            const cycle = cycles.get(tableKey(piece.label))
+            const touched = Boolean(cycle?.current && phaseOf(cycle.rotation) !== 'libre' && (cycle.rotation.touch?.length ?? 0) > 0)
+            if (!touched || (zone !== null && piece.zona !== zone)) return null
+            const round = piece.kind === 'redonda' ? 'rounded-full' : 'rounded-[18px]'
+            return (
+              <span key={`aurora-${piece.id}`} aria-hidden='true' className='touch-aurora pointer-events-none absolute' style={{ left: piece.x - 10, top: piece.y - 10, width: piece.w + 20, height: piece.h + 20 }}>
+                <span className={`touch-aurora-glow absolute -inset-6 ${round}`} />
+                <span className={`touch-aurora-ring absolute inset-0 ${round}`} />
+                <span className={`touch-aurora-wave absolute inset-0 ${round}`} />
+              </span>
             )
           })}
           {drawn.piezas.map(piece => {

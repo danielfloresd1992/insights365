@@ -134,7 +134,8 @@ export default function TablesViewer({ className = '', autoLayout = false }: { c
   const activity = useTableActivity(plan && current ? { _id: current._id, name: current.name } : null)
   const byTable = useMemo(() => activityByTable(activity.rotations), [activity.rotations])
   const cycles = useMemo(() => cyclesByTable(activity.rotations), [activity.rotations])
-  // lastTouch = «el último toque de gerente de hoy»: ahí se pone el gerente en píxeles del croquis
+  // lastTouch = «el último toque de gerente de hoy en una mesa que sigue ocupada»: ahí se pone el gerente en píxeles
+  // del croquis
   const lastTouch = useMemo(() => lastTouchOf(activity.rotations, activity.day), [activity.rotations, activity.day])
 
   const choose = (id: string) => {
@@ -301,6 +302,13 @@ export default function TablesViewer({ className = '', autoLayout = false }: { c
                   <span className='inline-flex items-center gap-1.5'><span className='h-2.5 w-2.5 rounded-[3px] bg-[#29c50c]' />{t('tables.phase.ocupada')}</span>
                   <span className='inline-flex items-center gap-1.5'><span className='grid h-4 w-4 place-items-center rounded-[4px] bg-[#e9b949] text-[#2b2418] ring-1 ring-portal-ring'><PathIcon d={SERVED_ICON} size={11} strokeWidth={2.4} /></span>{t('tables.phase.servida')}</span>
                   <span className='inline-flex items-center gap-1.5'><span className='table-blink table-blink-yellow grid h-4 w-4 place-items-center rounded-[4px] bg-[#e9b949] text-[#2b2418] ring-1 ring-portal-ring [--blink-inset:2px]'><PathIcon d={BROOM_ICON} size={11} strokeWidth={2.4} /></span>{t('tables.phase.limpieza')}</span>
+                  <span className='inline-flex items-center gap-1.5'>
+                    <span className='relative grid h-4 w-4 place-items-center [--aurora-line:2px]'>
+                      <span className='touch-aurora-wave absolute inset-0 rounded-full' />
+                      <span className='touch-aurora-ring h-2.5 w-2.5 rounded-full bg-[#29c50c] [--aurora-line:1.5px]' />
+                    </span>
+                    {t('tables.legendTouched')}
+                  </span>
                   <span className='inline-flex items-center gap-1.5'><span className='grid h-4 min-w-[18px] place-items-center rounded-full bg-portal-ink px-1 text-[11px] font-bold text-portal-page'>2</span>{t('tables.legendCount')}</span>
                 </div>
                 <FloorPlanStage plan={plan} byTable={byTable} cycles={cycles} zone={zone} selected={table} onSelect={setTable} topRoom={legendRoom} lastTouch={lastTouch} autoLayout={autoLayout} alert={stageAlert} />

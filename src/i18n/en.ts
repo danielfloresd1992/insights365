@@ -478,6 +478,7 @@ export const en: Messages = {
     noneTitle: 'No location has a floor plan yet',
     emptyText: 'Once the team draws its tables, the plan will show up here.',
     legendCount: 'Turnovers today',
+    legendTouched: 'Visited by a manager',
     // The pixel manager on the floor plan, next to the last table they touched
     manager: {
       lastTouch: 'Last table touched by the Manager',

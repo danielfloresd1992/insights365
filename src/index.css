@@ -336,6 +336,38 @@ html.dark body {
   animation: inbox-blink 1.2s ease-in-out infinite;
 }
 
+/*  LA AURORA VERDE DE LAS MESAS CON TOQUE DE GERENTE (TablesViewer/FloorPlanStage, y su muestra en la leyenda)
+ *
+ *  Como los pines de la portada (landing/assets/three/floorModel: un anillo fijo y otro que crece y se apaga), en
+ *  verde y más sutil: un brillo que respira detrás de la mesa (glow), un anillo con su forma (ring) y una onda que se
+ *  expande y se desvanece (wave). --aurora-line es el grueso del trazo (más fino en la leyenda). Con movimiento
+ *  reducido quedan el brillo y el anillo, quietos.
+ */
+@keyframes touch-aurora-breathe {
+  0%, 100% { opacity: 0.55; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+@keyframes touch-aurora-wave {
+  from { transform: scale(1); opacity: 0.65; }
+  to { transform: scale(1.55); opacity: 0; }
+}
+
+.touch-aurora-glow {
+  background: radial-gradient(closest-side, rgb(41 197 12 / 0.4), rgb(41 197 12 / 0.14) 62%, transparent);
+  filter: blur(6px);
+  animation: touch-aurora-breathe 2.6s ease-in-out infinite;
+}
+
+.touch-aurora-ring {
+  box-shadow: 0 0 0 var(--aurora-line, 4px) rgb(41 197 12 / 0.85), 0 0 18px 2px rgb(41 197 12 / 0.45);
+}
+
+.touch-aurora-wave {
+  border: var(--aurora-line, 4px) solid rgb(41 197 12 / 0.75);
+  animation: touch-aurora-wave 1.8s ease-out infinite;
+}
+
 /* El marco ámbar que late alrededor de la mesa de una alerta abierta desde la campana (TablesViewer/FloorPlanStage) */
 @keyframes table-alert-ring {
   0%, 100% { opacity: 1; transform: scale(1); }
@@ -351,8 +383,12 @@ html.dark body {
   .inbox-pulse,
   .inbox-rise,
   .inbox-blink,
-  .table-alert-ring {
+  .table-alert-ring,
+  .touch-aurora-glow {
     animation: none;
+  }
+  .touch-aurora-wave {
+    display: none;
   }
 }
 

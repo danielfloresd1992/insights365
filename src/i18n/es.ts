@@ -481,6 +481,7 @@ export const es = {
     noneTitle: 'Ningún local tiene croquis todavía',
     emptyText: 'Cuando el equipo dibuje el plano de sus mesas, aparecerá aquí.',
     legendCount: 'Rotaciones de hoy',
+    legendTouched: 'Con toque de gerente',
     // El gerente en píxeles del croquis, al lado de la última mesa que tocó
     manager: {
       lastTouch: 'Última mesa tocada por el Gerente',

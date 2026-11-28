@@ -165,33 +165,42 @@ export function shortHour(hour: string | null | undefined): string {
 }
 
 // LastTouch = «el último toque de gerente del día»: la mesa (su tableKey y su etiqueta), quién, a qué hora y si la
-// rotación de ese toque sigue OCUPADA (abierta y sin el Desocupa): solo entonces se enseña el gerente en el croquis
+// rotación de ese toque sigue OCUPADA (abierta y sin el Desocupa): solo entonces se enseña el gerente en el croquis.
+// Manda el último de una mesa ocupada sobre uno más nuevo de una mesa que ya se fue (lastTouchOf)
 export type LastTouch = { key: string; table: string; name: string; hour: string; occupied: boolean }
 
 // DAY_START = «la hora en que empieza el día operativo», 08:00: lo de antes (la madrugada) va al final del día
 const DAY_START = 8 * 3600
 
-/** El último toque de gerente del día operativo `day`, de todas las mesas (sin los pedidos para llevar), o null si no
- *  hubo. Se ordena por su hora dentro del día operativo (la madrugada después de la noche) y, a la misma hora, por el
- *  momento real del clic. Las rotaciones abiertas de otro día (las que se quedaron en Mesas sin guardar) no cuentan. */
+/** El último toque de gerente del día operativo `day` entre las mesas que siguen OCUPADAS (sin los pedidos para
+ *  llevar): ahí va el gerente, aunque después haya tocado otra mesa que ya se fue. Si ninguna mesa ocupada tiene toque,
+ *  el último del día de cualquier mesa, con occupied en false (el gerente se esconde, pero recuerda dónde estaba);
+ *  null si no hubo ninguno. Se ordena por su hora dentro del día operativo (la madrugada después de la noche) y, a la
+ *  misma hora, por el momento real del clic. Las rotaciones abiertas de otro día (las que se quedaron en Mesas sin
+ *  guardar) no cuentan. */
 export function lastTouchOf(rotations: Rotation[], day: string): LastTouch | null {
-  let best: { touch: LastTouch; at: number; clicked: number } | null = null
+  type Best = { touch: LastTouch; at: number; clicked: number }
+  // occupiedBest = «el último toque de una mesa ocupada» y anyBest = «el último de cualquier mesa»
+  let occupiedBest: Best | null = null
+  let anyBest: Best | null = null
+  const later = (a: Best, b: Best | null) => !b || a.at > b.at || (a.at === b.at && a.clicked > b.clicked)
   for (const rotation of rotations) {
     if (rotation.takeOut) continue
     if (String(rotation.operationalDate ?? '').slice(0, 10) !== day) continue
     const key = tableKey(rotation.tableNumber)
     if (!key) continue
+    const occupied = stateOf(rotation) === 'ocupada'
     for (const touch of rotation.touch ?? []) {
       const time = seconds(touch.hourTouch)
       if (time === null) continue
       const at = time < DAY_START ? time + 24 * 3600 : time
       const clicked = touch.createdAt ? Date.parse(touch.createdAt) || 0 : 0
-      if (!best || at > best.at || (at === best.at && clicked > best.clicked)) {
-        best = { touch: { key, table: rotation.tableNumber.trim(), name: touch.name, hour: shortHour(touch.hourTouch), occupied: stateOf(rotation) === 'ocupada' }, at, clicked }
-      }
+      const candidate: Best = { touch: { key, table: rotation.tableNumber.trim(), name: touch.name, hour: shortHour(touch.hourTouch), occupied }, at, clicked }
+      if (later(candidate, anyBest)) anyBest = candidate
+      if (occupied && later(candidate, occupiedBest)) occupiedBest = candidate
     }
   }
-  return best?.touch ?? null
+  return (occupiedBest ?? anyBest)?.touch ?? null
 }
 
 /** El día operativo de un instante, AAAA-MM-DD: de 08:00 a 07:59 en America/Caracas, como operationalDateOf en la
