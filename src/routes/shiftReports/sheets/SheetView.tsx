@@ -47,7 +47,7 @@ export default function SheetView({ sheet, style, mode, zoom, width }: SheetView
       <div style={{ zoom, width: 1000, height: 700, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-evenly', background: style.page, fontFamily: FONT, color: '#1f2937', overflow: 'hidden' }}>
         {sheet.title !== null && <div style={{ minHeight: 28, fontSize: '1.2rem', fontWeight: 700, textAlign: 'center' }}>{sheet.title}</div>}
         <div style={{ width: '85%', height: '75%', boxSizing: 'border-box', border: `5px solid ${style.border}`, background: style.bg, padding: 8, display: 'flex', overflow: 'hidden' }}>
-          <FitBox fill={sheet.blocks.some(block => block.type === 'metrics' || (block.type === 'novelty' && !block.side && block.images.length === 1))}>{sheet.blocks.map((block, index) => <BlockLandscape key={index} block={block} style={style} />)}</FitBox>
+          <FitBox fill={sheet.blocks.some(block => block.type === 'metrics' || block.type === 'summary' || (block.type === 'novelty' && !block.side && block.images.length === 1))}>{sheet.blocks.map((block, index) => <BlockLandscape key={index} block={block} style={style} />)}</FitBox>
         </div>
         <Footer size='landscape' />
       </div>
@@ -69,7 +69,12 @@ export default function SheetView({ sheet, style, mode, zoom, width }: SheetView
 // FitBox = «lo de dentro de la caja, encogido entero si no cabe»: mide el alto que pide y, si pasa del de la caja,
 // lo escala (y lo ensancha en proporción para que siga ocupando todo el ancho). Con fill, lo de dentro ocupa al menos
 // todo el alto de la caja (las métricas reparten ese alto entre sus filas; la novedad de una foto empieza arriba) en
-// vez de quedar centrado
+// vez de quedar centrado.
+// La escala NO se saca del alto que tiene lo de dentro ahora (ya ensanchado por la escala anterior): así dependía de sí
+// misma (más ancho, las líneas y las etiquetas se acomodan de otra forma y el alto salta) y en algunos resúmenes
+// saltaba entre dos valores sin parar, un parpadeo infinito. Se busca en cada medida, antes de pintar: la más grande con
+// la que lo de dentro, ensanchado a esa escala, cabe (fitScale). Depende solo de lo de dentro y de la caja, así que una
+// medida nueva da la misma y no hay bucle
 function FitBox({ children, fill = false }: { children: ReactNode; fill?: boolean }) {
   const outer = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -79,9 +84,9 @@ function FitBox({ children, fill = false }: { children: ReactNode; fill?: boolea
     const measure = () => {
       const box = outer.current
       const content = inner.current
-      if (!box || !content || content.scrollHeight === 0) return
-      const next = Math.min(1, box.clientHeight / (content.scrollHeight / 1))
-      setScale(previous => (Math.abs(previous - next) > 0.005 ? next : previous))
+      if (!box || !content) return
+      const next = fitScale(content, box.clientHeight)
+      if (next !== null) setScale(previous => (Math.abs(previous - next) > 0.005 ? next : previous))
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -97,6 +102,35 @@ function FitBox({ children, fill = false }: { children: ReactNode; fill?: boolea
       </div>
     </div>
   )
+}
+
+// FIT_STEPS = «cuántas veces se parte el intervalo al buscar la escala»: con 7, el error queda por debajo del 0,5 %
+const FIT_STEPS = 7
+
+// fitScale = «la escala más grande (hasta 1) con la que lo de dentro, ensanchado a 100/escala %, cabe en `room` de
+// alto», o null si aún no mide nada. A escala room/alto-a-todo-el-ancho cabe seguro (ensanchado solo puede quedar igual
+// o más bajo); desde ahí se busca por bisección hacia 1. Prueba anchos de verdad y los lee al momento, todo antes de
+// pintar, y deja el ancho como estaba
+function fitScale(content: HTMLElement, room: number): number | null {
+  const widened = content.style.width
+  const heightAt = (scale: number) => {
+    content.style.width = `${100 / scale}%`
+    return content.scrollHeight
+  }
+  const natural = heightAt(1)
+  let best = 1
+  if (natural > room) {
+    let low = room / natural
+    let high = 1
+    for (let step = 0; step < FIT_STEPS; step++) {
+      const middle = (low + high) / 2
+      if (middle * heightAt(middle) <= room) low = middle
+      else high = middle
+    }
+    best = low
+  }
+  content.style.width = widened
+  return natural === 0 ? null : best
 }
 
 function Footer({ size }: { size: 'landscape' | 'portrait' }) {
@@ -401,7 +435,9 @@ function Box({ text, meta, size, style, compact = false }: { text: string; meta?
 // cabecera: pre-shift, mesas, primera atención, cocina, barra (si el local la evalúa), limpieza, toques de gerente y
 // salón. Los toques (de cada gerente y de los mesoneros) y el pre-shift van en fichas con la cifra grande; los
 // gerentes sin ningún toque, en etiquetas punteadas. Un conteo de mesas con demora que pasa de cero se marca en ámbar;
-// lo que no tiene dato (N/A), en gris. A lo ancho, las tarjetas en tres columnas; a lo alto, una debajo de otra.
+// lo que no tiene dato (N/A), en gris. A lo alto (el teléfono), las tarjetas una debajo de otra (SummaryCards). A lo
+// ancho, en bandas (SummaryBands, la propuesta C del lienzo «Resumen sin huecos», elegida por el usuario): en tres
+// columnas, cada fila de tarjetas medía lo que la más alta y las cortas dejaban huecos.
 
 const MEETING_ICON = 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'
 const ROTATION_ICON = 'M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18.5 3v4.6h-4.6M5.5 21v-4.6h4.6'
@@ -485,11 +521,87 @@ function SummaryEntry({ line, size, text }: { line: SummaryLine; size: 'landscap
   )
 }
 
-// SummaryCards = «el resumen del reporte en tarjetas»: una por momento del servicio que tenga filas
+// summaryCardsOf = «los momentos del servicio que tienen filas, en su orden, cada uno con las suyas»
+const summaryCardsOf = (lines: SummaryLine[]) =>
+  SUMMARY_SECTIONS.map(section => ({ ...section, lines: lines.filter(line => line.section === section.id) })).filter(card => card.lines.length > 0)
+
+// BAND_CELL = «una celda de una banda»: al menos 200 px, y si no caben todas pasan a otra línea dentro de la banda. La
+// raya de la izquierda y la de arriba son una sombra, para que una celda que empieza línea no lleve una raya suelta
+const BAND_CELL: CSSProperties = { flex: '1 1 200px', minWidth: 0, boxSizing: 'border-box', display: 'flex', padding: '8px 16px', boxShadow: '-1px -1px 0 #f0f1f3' }
+
+// bandCells = «las celdas de una fila del resumen en su banda»: una cifra, una por cifra de la barra, un grupo con sus
+// cifras en línea, o los gerentes sin toques (más ancha)
+function bandCells(line: SummaryLine, text: number, key: number) {
+  const labelStyle: CSSProperties = { fontSize: text, fontWeight: 500, lineHeight: 1.35, color: '#374151' }
+  const valueCell = (label: string, value: string, delays: boolean | undefined, cellKey: string) => (
+    <div key={cellKey} style={{ ...BAND_CELL, alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+      <span style={labelStyle}>{label}</span>
+      <SummaryValue value={value} delays={delays} size={text + 3} />
+    </div>
+  )
+  if (line.kind === 'row') return [valueCell(line.label, line.value, line.delays, `${key}`)]
+  if (line.kind === 'absent') {
+    return [
+      <div key={key} style={{ ...BAND_CELL, flex: '1.6 1 260px', flexDirection: 'column', justifyContent: 'center', gap: 5 }}>
+        <span style={{ fontSize: text - 1, color: '#6b7280' }}>Sin toques registrados</span>
+        <span style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+          {line.names.map(name => <span key={name} style={{ padding: '3px 9px', borderRadius: 99, border: '1px dashed #d1d5db', fontSize: text - 1, color: '#4b5563' }}>{name}</span>)}
+        </span>
+      </div>,
+    ]
+  }
+  // La barra: una celda por cifra (su rótulo de grupo va bajo el nombre de la banda)
+  if (line.section === 'bar') return line.items.map((item, index) => valueCell(item.label, item.value, undefined, `${key}-${index}`))
+  return [
+    <div key={key} style={{ ...BAND_CELL, flexDirection: 'column', justifyContent: 'center', gap: 5 }}>
+      {line.section !== 'preshift' && <span style={labelStyle}>{line.title}</span>}
+      <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 16px' }}>
+        {line.items.map((item, index) => (
+          <span key={`${item.label}-${index}`} style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6, fontSize: text - 1, color: '#6b7280' }}>
+            {item.label}
+            <SummaryValue value={item.value} size={text + 3} />
+          </span>
+        ))}
+      </span>
+    </div>,
+  ]
+}
+
+// SummaryBands = «el resumen a lo ancho, en bandas»: cada momento del servicio es una franja de lado a lado, con su
+// nombre a la izquierda y sus cifras en celdas a la derecha. Las bandas se reparten todo el alto de la caja (FitBox con
+// fill), así que no quedan huecos; si no cabe todo (muchos gerentes), FitBox lo encoge entero
+function SummaryBands({ lines, simplified }: { lines: SummaryLine[]; simplified: boolean }) {
+  const text = simplified ? 15 : 13
+  return (
+    <div style={{ width: '100%', flex: '1 1 auto', display: 'flex', flexDirection: 'column', gap: 7 }}>
+      {summaryCardsOf(lines).map(card => {
+        const group = card.id === 'bar' ? card.lines.find(line => line.kind === 'group') : undefined
+        return (
+          <section key={card.id} aria-label={card.title} style={{ flex: '1 1 auto', display: 'grid', gridTemplateColumns: '178px minmax(0, 1fr)', borderRadius: 12, background: '#ffffff', border: '1px solid #e5e7eb', overflow: 'hidden' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 4, padding: '6px 14px', background: '#f8f9fa', borderRight: '1px solid #eceef1' }}>
+              <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 9, fontSize: 11.5, fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#6b7280' }}>
+                <span style={{ display: 'grid', placeItems: 'center', width: 26, height: 26, flex: 'none', borderRadius: 8, background: '#ffffff', color: '#6b7280' }}>
+                  <Glyph d={card.icon} size={14} />
+                </span>
+                {card.title}
+              </h3>
+              {group?.kind === 'group' && <span style={{ paddingLeft: 35, fontSize: text - 1.5, lineHeight: 1.3, color: '#6b7280' }}>{group.title}</span>}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', minWidth: 0 }}>
+              {card.lines.flatMap((line, index) => bandCells(line, text, index))}
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+// SummaryCards = «el resumen del reporte en tarjetas», a lo alto: una por momento del servicio que tenga filas
 function SummaryCards({ lines, simplified, size }: { lines: SummaryLine[]; simplified: boolean; size: 'landscape' | 'portrait' }) {
   const landscape = size === 'landscape'
   const text = landscape ? (simplified ? 15 : 13) : 13.5
-  const cards = SUMMARY_SECTIONS.map(section => ({ ...section, lines: lines.filter(line => line.section === section.id) })).filter(card => card.lines.length > 0)
+  const cards = summaryCardsOf(lines)
   return (
     <div style={landscape
       ? { width: '100%', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, alignItems: 'start' }
@@ -699,7 +811,7 @@ function BlockLandscape({ block, style }: { block: Block; style: SheetStyle }) {
     case 'table': return <Table header={block.header} rows={block.rows} style={style} size='landscape' />
     case 'text': return <TextBlock block={block} size='landscape' />
     case 'box': return <Box text={block.text} size={block.size} style={style} />
-    case 'summary': return <SummaryCards lines={block.lines} simplified={block.simplified} size='landscape' />
+    case 'summary': return <SummaryBands lines={block.lines} simplified={block.simplified} />
     case 'dynamic': return <DynamicTable block={block} />
     case 'metrics': return <Metrics block={block} size='landscape' />
     case 'images':
