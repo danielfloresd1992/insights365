@@ -81,7 +81,7 @@ export default function LandingController({ fixedCover }: LandingControllerProps
   const sectionsParam = searchParams.get('secciones')
   const cardsVariant: CardsVariant = isCardsVariant(cardsParam) ? cardsParam : 'a'
   const sectionsVariant: SectionsVariant = isSectionsVariant(sectionsParam) ? sectionsParam : 'a'
-  // Cambia una opción y conserva la otra
+  // Cambia una opción y conserva las otras
   const selectOption = (param: 'tarjetas' | 'secciones', value: string) =>
     setSearchParams(
       previous => {

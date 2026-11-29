@@ -215,22 +215,23 @@ export const AMAZONAS = {
   critical: '#d03b3b',
 } as const
 
-/*  AMAZONAS DE NOCHE: los colores del modo oscuro del portal (los --color-portal-* de .dark en src/index.css), para el
-    hero de la portada D, que va en oscuro aunque el resto de la página siga en claro (pedido del usuario).
-    Sobre page, ink y muted pasan de 7:1. El verde de la marca, que en claro es solo relleno, aquí sí vale como letra
-    (7,6:1 sobre page); greenSoft es el fondo de la insignia «En vivo».
+/*  AMAZONAS EN CREMA: el hero de la portada D, en un blanco marfil crema con un poco de amarillo, claro (pedido del
+    usuario; antes iba en los colores del modo oscuro del portal). La letra es la de la casa: ink y muted (la inkSoft
+    de AMAZONAS) pasan de 7:1 sobre page. El verde de la marca vuelve a ser solo relleno: como letra, green (el
+    greenText de la casa, 5,5:1). halo es el resplandor detrás del escenario; stage y stageDeep, el escenario de las
+    escenas 3D, un crema más hondo para que sus piezas blancas se despeguen; greenSoft, el fondo de «En vivo».
 */
-export const AMAZONAS_NIGHT = {
-  page: '#1c1913',
-  surface: '#25211a',
-  ctl: '#2a251c',
-  soft: '#2f2a21',
-  line: '#3a342a',
-  ring: '#4a4336',
-  ink: '#f5f0e3',
-  muted: '#b3aa96',
-  green: '#29c50c',
-  greenSoft: 'rgba(41, 197, 12, 0.14)',
+export const AMAZONAS_CREAM = {
+  page: '#fbf6e4',
+  halo: '#f5ecd0',
+  stage: '#f8f0da',
+  stageDeep: '#eee2c3',
+  surface: '#fffdf6',
+  line: '#e4d8bb',
+  ink: '#2f2a1e',
+  muted: '#564e40',
+  green: '#177406',
+  greenSoft: '#e8f6e0',
 } as const
 
 // AMAZONAS_DELAY_COLORS = «las cinco demoras con colores de la casa. Ninguna en verde: el verde es la marca y las

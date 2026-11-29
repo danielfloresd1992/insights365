@@ -19,6 +19,18 @@ const BRANCHES = ['Centro', 'Norte', 'Puerto', 'Playa', 'Plaza', 'Aeropuerto'].m
   angle: (index / 6) * Math.PI * 2 + Math.PI / 12,
 }))
 
+// BRANCH_COLORS = «la fachada, el tejado y el toldo de cada local, en su orden» (pedido del usuario: más color). Cada
+// local con su pareja de tejado y toldo de la casa (terracota, ocre, salvia, cobre, chocolate y los dos verdes) y la
+// fachada en una crema algo distinta. Ninguno en rojo: el rojo es el de las alertas
+const BRANCH_COLORS = [
+  { wall: '#fff8ec', roof: '#c4643a', awning: AMAZONAS.green },
+  { wall: '#f3f7ee', roof: AMAZONAS.ochre, awning: '#c4643a' },
+  { wall: '#fdf1e2', roof: '#4f6b57', awning: AMAZONAS.ochre },
+  { wall: '#f7f3ea', roof: AMAZONAS.copper, awning: '#4f6b57' },
+  { wall: '#eef5f1', roof: '#813b1e', awning: AMAZONAS.green },
+  { wall: '#fff4e0', roof: AMAZONAS.greenBar, awning: AMAZONAS.copper },
+]
+
 // RING_RADIUS = «a qué distancia de la central van los locales»
 const RING_RADIUS = 5.1
 
@@ -90,7 +102,7 @@ export const createBranchesScene: SceneFactory = (renderer, width, height) => {
 
   const standard = (color: string, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness })
   // floatOnTop = «que una etiqueta se lea siempre: se dibuja la última y ningún tejado ni torre la tapa. Lleva su
-  // píldora clara porque las del fondo flotan sobre el escenario, que es oscuro»
+  // píldora clara para que se lea igual sobre la plaza que sobre el escenario crema»
   const floatOnTop = (label: THREE.Sprite) => {
     label.material.depthTest = false
     label.renderOrder = 10
@@ -132,19 +144,22 @@ export const createBranchesScene: SceneFactory = (renderer, width, height) => {
   const pulseGeometry = new THREE.RingGeometry(1.45, 1.6, 48)
   pulseGeometry.rotateX(-Math.PI / 2)
   const packetGeometry = new THREE.SphereGeometry(0.13, 16, 12)
-  const wallMaterial = standard('#ffffff', 0.7)
-  const roofMaterial = standard(AMAZONAS.rule2, 0.75)
-  const awningMaterial = standard(AMAZONAS.green, 0.55)
-  const doorMaterial = standard('#5a4d38')
-  const windowMaterial = new THREE.MeshStandardMaterial({ color: '#cfd8d6', roughness: 0.2, metalness: 0.1 })
+  const doorMaterial = standard('#6b3a1f')
+  const windowMaterial = new THREE.MeshStandardMaterial({ color: '#cfe6ee', roughness: 0.2, metalness: 0.1 })
 
-  const branches: Branch[] = BRANCHES.map(({ name, angle }) => {
+  const branches: Branch[] = BRANCHES.map(({ name, angle }, index) => {
     const x = Math.cos(angle) * RING_RADIUS
     const z = Math.sin(angle) * RING_RADIUS
     const group = new THREE.Group()
     group.position.set(x, 0, z)
     // Cada local mira a la central
     group.rotation.y = Math.atan2(-x, -z)
+
+    // Los colores de este local
+    const colors = BRANCH_COLORS[index % BRANCH_COLORS.length]
+    const wallMaterial = standard(colors.wall, 0.7)
+    const roofMaterial = standard(colors.roof, 0.75)
+    const awningMaterial = standard(colors.awning, 0.55)
 
     const walls = new THREE.Mesh(wallGeometry, wallMaterial)
     walls.position.y = 0.6

@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type R
 import { useThreeScene, type SceneSlot } from '../../hook/useThreeScene'
 import { useMediaQuery } from '../../hook/useStillScene'
 import ScenePoster from '../ScenePoster'
-import { AMAZONAS_NIGHT, POSTERS } from '../landing.content'
+import { AMAZONAS_CREAM, POSTERS } from '../landing.content'
 import { createReportScene } from '../coverReport/reportScene'
 import { createBranchesScene } from './branchesScene'
 import { SLIDE_SECONDS, useHeroSlider } from './useHeroSlider'
@@ -11,7 +11,7 @@ import './heroSlides.css'
 /*  LAS ESCENAS DEL HERO DE '/', EN CARRUSEL (pedido del usuario: más escenas 3D, 10 segundos cada una, que se deslicen
  *  de una a otra, y más fondo detrás)
  *
- *  Tres escenas sobre un escenario oscuro (los colores de noche del hero) con retícula de puntos: la sala y la semana (la de siempre), las hojas del
+ *  Tres escenas sobre un escenario crema (los colores del hero) con retícula de puntos: la sala y la semana (la de siempre), las hojas del
  *  informe (la escena de la portada C) y todas las sucursales unidas a Jarvis365 (branchesScene). Cada una dura
  *  SLIDE_SECONDS y la siguiente entra por la derecha. Arriba, el rótulo de la que se ve. Sin controles (pedido del
  *  usuario: ni botón de pausa ni barras): avanza solo, y con movimiento reducido no avanza y se queda en la primera.
@@ -35,19 +35,19 @@ const SLIDES = [
   { id: 'sucursales', title: 'Todas tus sucursales', text: 'Las novedades de cada local, juntas en un solo panel.' },
 ] as const
 
-// STAGE_STYLE = «el escenario detrás de las escenas»: una retícula de puntos sobre la superficie de noche, un poco más
-// clara arriba, con su canto y una sombra larga que lo despega del fondo del hero
+// STAGE_STYLE = «el escenario detrás de las escenas»: una retícula de puntos sobre una crema más honda que la del hero,
+// más clara arriba, para que las piezas blancas de las escenas se despeguen; con su canto y una sombra larga y cálida
 const STAGE_STYLE: CSSProperties = {
   backgroundImage: [
-    'radial-gradient(circle at 1px 1px, rgba(245, 240, 227, 0.08) 1px, transparent 1.6px)',
-    `linear-gradient(160deg, ${AMAZONAS_NIGHT.soft} 0%, ${AMAZONAS_NIGHT.surface} 55%, #211d16 100%)`,
+    'radial-gradient(circle at 1px 1px, rgba(47, 42, 30, 0.08) 1px, transparent 1.6px)',
+    `linear-gradient(160deg, ${AMAZONAS_CREAM.stage} 0%, ${AMAZONAS_CREAM.stageDeep} 100%)`,
   ].join(', '),
   backgroundSize: '22px 22px, 100% 100%',
-  boxShadow: `inset 0 0 0 1px ${AMAZONAS_NIGHT.line}, inset 0 1px 0 rgba(245, 240, 227, 0.06), 0 48px 90px -50px rgba(0, 0, 0, 0.75)`,
+  boxShadow: `inset 0 0 0 1px ${AMAZONAS_CREAM.line}, inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 48px 90px -56px rgba(84, 66, 30, 0.45)`,
 }
 
-// CAPTION_STYLE = «el fondo del rótulo»: la página de noche, algo transparente, con su canto
-const CAPTION_STYLE: CSSProperties = { background: 'rgba(28, 25, 19, 0.82)', boxShadow: `inset 0 0 0 1px ${AMAZONAS_NIGHT.line}` }
+// CAPTION_STYLE = «el fondo del rótulo»: casi blanco, algo transparente, con su canto
+const CAPTION_STYLE: CSSProperties = { background: 'rgba(255, 253, 246, 0.88)', boxShadow: `inset 0 0 0 1px ${AMAZONAS_CREAM.line}` }
 
 // SLIDE_MOTION = «cómo se desliza una escena: 700 ms, arrancando y frenando suave; con movimiento reducido, de golpe»
 const SLIDE_MOTION = 'transition-transform duration-700 ease-[cubic-bezier(0.65,0,0.35,1)] motion-reduce:transition-none'
@@ -158,13 +158,13 @@ export default function HeroSlides({ liveScene, liveOverlay = null, onLiveActive
             className='hs-caption rounded-2xl px-3.5 py-2.5 backdrop-blur-sm'
             style={CAPTION_STYLE}
           >
-            <p className='font-plex-mono text-[11px] font-medium tabular-nums' style={{ color: AMAZONAS_NIGHT.green }}>
+            <p className='font-plex-mono text-[11px] font-medium tabular-nums' style={{ color: AMAZONAS_CREAM.green }}>
               {String(slider.index + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}
             </p>
-            <p className='mt-0.5 text-sm font-semibold' style={{ color: AMAZONAS_NIGHT.ink }}>
+            <p className='mt-0.5 text-sm font-semibold' style={{ color: AMAZONAS_CREAM.ink }}>
               {active.title}
             </p>
-            <p className='mt-0.5 hidden text-xs leading-snug sm:block' style={{ color: AMAZONAS_NIGHT.muted }}>
+            <p className='mt-0.5 hidden text-xs leading-snug sm:block' style={{ color: AMAZONAS_CREAM.muted }}>
               {active.text}
             </p>
           </div>

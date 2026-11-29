@@ -8,10 +8,12 @@ import { WATCH_GROUPS } from './watchGroups'
 
 /*  LO QUE SE VIGILA (sección de la portada de '/')
  *
- *  Las seis familias de alertas en seis tarjetas 3D, sin cabecera visible. Se mueven con el scroll de una de tres
- *  maneras (cardMotions.ts), y cada una se inclina bajo el ratón:
+ *  Las seis familias de alertas en seis tarjetas 3D, sin cabecera visible, cada una con su color y sus alertas pasando
+ *  en vivo (WatchCard; propuesta C del lienzo «Lo que vigilamos en 3D», elegida por el usuario). En escritorio van
+ *  apoyadas sobre una mesa inclinada, como el croquis del hero, con su sombra debajo; al pasar el ratón no se mueven
+ *  (pedido del usuario). Se mueven con el scroll de una de tres maneras (cardMotions.ts):
  *    a · Se levantan, b · En profundidad, c · Se reparten (esta deja la sección fija mientras reparte la baraja).
- *  En el teléfono o con movimiento reducido se quedan quietas, en su rejilla. Colores de Amazonas. Solo pinta.
+ *  En el teléfono o con movimiento reducido se quedan quietas y planas, en su rejilla. Solo pinta.
  */
 
 // MOTIONS = «el movimiento de cada opción»
@@ -49,11 +51,21 @@ export default function WatchList({ variant }: WatchListProps) {
             Lo que se vigila
           </h2>
 
-          <ul ref={gridRef} data-motion={still ? undefined : variant} className='watch-grid relative grid gap-5 sm:grid-cols-2 lg:grid-cols-3'>
-            {WATCH_GROUPS.map(group => (
-              <WatchCard key={group.id} group={group} withBack={pinned} tilt={!still} />
-            ))}
-          </ul>
+          {/* La mesa: la perspectiva desde la que se ve inclinada la rejilla, y su sombra en el suelo */}
+          {/* Con margen a los lados: en la mesa inclinada la fila de abajo se ve más ancha */}
+          <div className='watch-table relative lg:px-12'>
+            {!still && <span className='watch-table__shadow' aria-hidden='true' />}
+            <ul
+              ref={gridRef}
+              data-motion={still ? undefined : variant}
+              data-table={still ? undefined : ''}
+              className='watch-grid relative grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6'
+            >
+              {WATCH_GROUPS.map((group, index) => (
+                <WatchCard key={group.id} group={group} index={index} withBack={pinned} />
+              ))}
+            </ul>
+          </div>
         </div>
       </div>
     </section>

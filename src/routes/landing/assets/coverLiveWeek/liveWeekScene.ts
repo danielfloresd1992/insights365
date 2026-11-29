@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import type { SceneFactory } from '../../hook/useThreeScene'
-import { AMAZONAS, AMAZONAS_DELAY_COLORS, DEMO_WEEK } from '../landing.content'
+import { AMAZONAS, AMAZONAS_DELAY_COLORS, DEMO_WEEK, PALETTE } from '../landing.content'
 import { FLOOR_DEPTH, FLOOR_RESTING_SECONDS, buildFloor, type FloorPalette } from '../three/floorModel'
 import { buildWeekBars, type WeekBarsPalette } from '../three/weekBarsModel'
 import { disposeTree, orbitPosition } from '../three/sceneKit'
@@ -34,24 +34,26 @@ const DAY_SPACING = 1.95
 const ROW_OFFSET = 0.8
 const BAR_WIDTH = 1.05
 
-// FLOOR_AMAZONAS = «la sala con los colores de la casa: suelo gris claro, paredes y mesas blancas, sillas marfil y la
-// barra en verde, el único mueble con el color de la marca»
+// FLOOR_AMAZONAS = «la sala con los colores de la casa, con más color (pedido del usuario: antes era casi toda blanca y
+// gris)»: suelo de madera clara, paredes en verde salvia, sillas y taburetes en terracota, la cocina en el salvia
+// oscuro de la casa, la estantería en chocolate con botellas de colores, y la barra en verde, el color de la marca. Los
+// tableros siguen blancos: son los que se tiñen con el color de la demora de su mesa, y así se ve
 const FLOOR_AMAZONAS: FloorPalette = {
-  floor: AMAZONAS.grayPanel,
-  joints: AMAZONAS.grayRule,
-  wall: AMAZONAS.white,
+  floor: '#ecd5ab',
+  joints: '#d8b98a',
+  wall: '#d4e5cc',
   tableTop: AMAZONAS.white,
-  tableLeg: AMAZONAS.ink,
-  chair: AMAZONAS.rule2,
-  counter: AMAZONAS.graySunk,
-  steel: AMAZONAS.grayRule,
+  tableLeg: '#4a3220',
+  chair: '#cf7f48',
+  counter: PALETTE.sage,
+  steel: '#d5dadc',
   plate: AMAZONAS.white,
   barBody: AMAZONAS.greenBar,
   barTop: AMAZONAS.green,
-  shelf: AMAZONAS.ink,
-  bottles: [AMAZONAS.ochre, AMAZONAS.green, AMAZONAS.copper, AMAZONAS.white, AMAZONAS.greenBar],
-  pot: AMAZONAS.copper,
-  foliage: '#3f8f3a',
+  shelf: PALETTE.chocolate,
+  bottles: [AMAZONAS.ochre, AMAZONAS.green, AMAZONAS.copper, AMAZONAS.critical, '#f2c94c', AMAZONAS.greenBar],
+  pot: '#c4643a',
+  foliage: '#3d9a3a',
   delayColors: AMAZONAS_DELAY_COLORS,
 }
 
@@ -63,8 +65,8 @@ const BARS_AMAZONAS: WeekBarsPalette = {
   cap: AMAZONAS.copper,
   capEmissive: AMAZONAS.copper,
   capEmissiveIntensity: 0.1,
-  // Las cifras flotan sobre el escenario, que en el hero es oscuro: en el ocre claro, que se lee sobre él
-  countLabel: AMAZONAS.ochre,
+  // Las cifras flotan sobre el escenario, que en el hero es crema: en el ocre oscuro, que se lee sobre él (el claro no)
+  countLabel: AMAZONAS.ochreText,
   dayLabel: AMAZONAS.inkSoft,
 }
 

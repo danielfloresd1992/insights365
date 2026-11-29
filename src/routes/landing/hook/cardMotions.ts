@@ -27,15 +27,20 @@ function place(element: HTMLElement, transform: string | null, pop: number) {
 
 /*  A · SE LEVANTAN */
 
-// RISE_TRAVEL = «qué parte de la pantalla tiene que subir una ficha, desde que asoma, para ponerse de pie»
-const RISE_TRAVEL = 0.32
+// RISE_TRAVEL = «qué parte de la pantalla tiene que subir una ficha para ponerse de pie»
+const RISE_TRAVEL = 0.3
 // RISE_STEP = «cuánto más tarda cada columna que la de su izquierda, en fracciones de ese recorrido»
-const RISE_STEP = 0.2
+const RISE_STEP = 0.15
+// RISE_LEAD = «cuánto antes de asomar empieza a levantarse, en fracciones de la pantalla»: sale de debajo del borde
+// ya levantándose, y así la fila entera está de pie en cuanto se ve entera (pedido del usuario: antes la última
+// columna seguía a medio levantar con la fila ya a la vista). La primera columna queda de pie justo al asomar su
+// bisagra; la última, cuando su bisagra ha subido un 9 % de la pantalla
+const RISE_LEAD = 0.3
 
 export const riseMotion: CardsMotion = ({ grid, viewportHeight }, layout) => {
   for (const card of layout.cards) {
-    // Cada ficha empieza a levantarse cuando su borde de abajo (la bisagra) asoma por la pantalla
-    const risen = (viewportHeight - (grid.top + card.bottom)) / (viewportHeight * RISE_TRAVEL)
+    // Cada ficha empieza a levantarse cuando su borde de abajo (la bisagra) está a RISE_LEAD de asomar por la pantalla
+    const risen = (viewportHeight * (1 + RISE_LEAD) - (grid.top + card.bottom)) / (viewportHeight * RISE_TRAVEL)
     const local = clamp(risen - card.column * RISE_STEP)
     if (local >= 1) {
       place(card.element, null, 0)

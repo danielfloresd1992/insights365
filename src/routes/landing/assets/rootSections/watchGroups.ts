@@ -7,12 +7,22 @@
 // WatchIcon = «el dibujo de cada grupo»
 export type WatchIcon = 'clock' | 'guest' | 'staff' | 'dish' | 'checklist' | 'camera'
 
+// WatchTile = «el color del icono de la tarjeta de un grupo en la portada» (pedido del usuario: el resto de la tarjeta
+// lleva el mismo esquema en las seis —marfil, el degradado de Client365 abajo, verde lima claro y óxido, en el CSS de
+// watch-card—, pero cada icono su propio color). De la paleta de la casa, la de Amazonas que comparten Jarvis365,
+// Client365 e insights365: main (relleno y anillo), light (su brillo, para el degradado) y side (su grosor)
+export type WatchTile = { main: string; light: string; side: string }
+
+// color es el de la familia en el resto del portal (muro de alertas, secciones)
 export type WatchGroup = {
   id: string
   name: string
   examples: string
   color: string
   icon: WatchIcon
+  // alerts = «las alertas de la frase de ejemplos, una por una»: las que pasan en vivo por la tarjeta
+  alerts: string[]
+  tile: WatchTile
 }
 
 // WATCH_GROUPS = «los seis grupos de alertas, con ejemplos del catálogo real»
@@ -23,6 +33,9 @@ export const WATCH_GROUPS: WatchGroup[] = [
     examples: 'Primera atención, limpieza de mesa, servicio, preparación del plato y entrega.',
     color: '#d03b3b',
     icon: 'clock',
+    alerts: ['Primera atención', 'Limpieza de mesa', 'Servicio', 'Preparación del plato', 'Entrega'],
+    // el rojo crítico de las alertas (--color-jx-critico)
+    tile: { main: '#d03b3b', light: '#e46a5f', side: '#a52a26' },
   },
   {
     id: 'clientes',
@@ -30,6 +43,9 @@ export const WATCH_GROUPS: WatchGroup[] = [
     examples: 'Cliente sin ser ubicado por el host, cliente que pide atención, posible reclamo.',
     color: '#d9a441',
     icon: 'guest',
+    alerts: ['Cliente sin ser ubicado por el host', 'Cliente que pide atención', 'Posible reclamo'],
+    // el ocre de la casa (--color-jx-ocre)
+    tile: { main: '#d9a441', light: '#eac46f', side: '#a87a22' },
   },
   {
     id: 'personal',
@@ -37,6 +53,9 @@ export const WATCH_GROUPS: WatchGroup[] = [
     examples: 'Empleado sin uniforme, sin actividad, conversando o fuera de su área.',
     color: '#2f2a1e',
     icon: 'staff',
+    alerts: ['Empleado sin uniforme', 'Sin actividad', 'Conversando o fuera de su área'],
+    // el salvia de la casa (PALETTE.sage): en el portal la familia va en la tinta, que no tiene color
+    tile: { main: '#4f6b57', light: '#7c9884', side: '#34483a' },
   },
   {
     id: 'comida',
@@ -44,6 +63,9 @@ export const WATCH_GROUPS: WatchGroup[] = [
     examples: 'Alimento expuesto, manipulación sin guantes, platos y pedidos devueltos.',
     color: '#b5763b',
     icon: 'dish',
+    alerts: ['Alimento expuesto', 'Manipulación sin guantes', 'Platos devueltos', 'Pedidos devueltos'],
+    // el tabaco de la casa (--color-jx-tabaco)
+    tile: { main: '#b5763b', light: '#cf9a62', side: '#83521f' },
   },
   {
     id: 'protocolo',
@@ -51,6 +73,9 @@ export const WATCH_GROUPS: WatchGroup[] = [
     examples: 'Mesa ocupada sin limpiar, orden tomada antes de tiempo, valet parking.',
     color: '#88847f',
     icon: 'checklist',
+    alerts: ['Mesa ocupada sin limpiar', 'Orden tomada antes de tiempo', 'Valet parking'],
+    // el verde de la marca (--color-jx-verde, con su verde de barra): en el portal la familia va en gris
+    tile: { main: '#29c50c', light: '#5bd640', side: '#1c8c08' },
   },
   {
     id: 'local',
@@ -58,6 +83,9 @@ export const WATCH_GROUPS: WatchGroup[] = [
     examples: 'Puerta de cava abierta, área de host sola, basura acumulada, DVR sin conexión.',
     color: '#7d621b',
     icon: 'camera',
+    alerts: ['Puerta de cava abierta', 'Área de host sola', 'Basura acumulada', 'DVR sin conexión'],
+    // el chocolate de la casa (PALETTE.chocolate): en el portal la familia va en un oliva apagado
+    tile: { main: '#9a4a26', light: '#bd6c45', side: '#6b2f15' },
   },
 ]
 
