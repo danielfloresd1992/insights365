@@ -83,6 +83,8 @@
   --family-otra: #564e40;
   /* Las incidencias en la campana (components/Inbox): azul, para no confundirse con el rojo de las demoras */
   --alert-incident: #0369a1;
+  /* Los reportes nuevos en la campana: el verde de la casa, que no es una alerta */
+  --inbox-report: #177406;
 }
 
 .dark {
@@ -94,6 +96,7 @@
   --family-local: #d2b158;
   --family-otra: #b3aa96;
   --alert-incident: #7cc4f5;
+  --inbox-report: #7dd36a;
 }
 
 /*  EL MODO CLARO DEL PORTAL: MARFIL (propuesta A del lienzo «Modo claro con menos blanco», elegida por el usuario)

@@ -431,10 +431,11 @@ export const en: Messages = {
     unreadMark: 'Unread',
     groupNew: 'New',
     groupOld: 'Earlier',
-    scope: 'Delays and incidents at your locations.',
+    scope: 'Delays, incidents and new reports at your locations.',
     category: {
       delay: 'Delay',
       incident: 'Incident',
+      report: 'New report',
     },
     modal: {
       description: 'Description',
@@ -444,7 +445,7 @@ export const en: Messages = {
     loading: 'Loading notifications…',
     failed: 'The notifications could not be loaded.',
     retry: 'Try again',
-    empty: 'Delays and incidents at your locations will show up here.',
+    empty: 'Delays, incidents and new reports at your locations will show up here.',
     emptyUnread: 'Nothing unread.',
     toWall: 'See all on the wall',
     justNow: 'now',

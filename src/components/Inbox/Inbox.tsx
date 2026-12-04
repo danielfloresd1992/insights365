@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
-import type { InboxNotification } from '@/ajax/inbox.ajax'
+import { REPORT_TYPE, type InboxNotification } from '@/ajax/inbox.ajax'
 import { getFloorPlans, getOpenRotations } from '@/ajax/tables.ajax'
 import { useNow } from '@/components/AlertWall/hook/useNow'
 import { PathIcon } from '@/components/PortalIcons'
@@ -12,25 +12,40 @@ import { playAlertSound } from '@/libs/notifications'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { alertFocused } from '@/store/slices/alertFocus.slice'
 import { signedOut } from '@/store/slices/session.slice'
-import { alertKindOf } from './alertKinds'
+import { inboxKindOf } from './alertKinds'
 import AlertModal from './assets/AlertModal'
 import { useInbox } from './hook/useInbox'
 
 /*  LA CAMPANA FLOTANTE (propuesta B de «Campana de notificaciones», elegida por el usuario)
  *
  *  Un botón ámbar grande abajo a la derecha, encima de todo, en todas las pantallas del portal (lo monta PortalLayout).
- *  Solo avisa de DEMORAS e INCIDENCIAS de los locales asignados a quien entra (lo decide la API: hook/useInbox), cada
- *  una con el nombre de su local. Lleva el número de avisos sin leer y, mientras haya alguno, se balancea y lanza un
+ *  Avisa de las DEMORAS, las INCIDENCIAS y los REPORTES nuevos de los locales asignados a quien entra (lo decide la API:
+ *  hook/useInbox), cada uno con el nombre de su local. Lleva el número de avisos sin leer y, mientras haya alguno, se balancea y lanza un
  *  anillo. Cuando llega uno con el portal abierto, suena y asoma encima una tarjeta con él durante TOAST_MS, con «Ver».
  *  Con el portal cerrado los trae el push (public/sw.js), como aviso del sistema.
  *  Al pulsar la campana se abre la caja encima, como un chat: «Nuevas» y «Antes», «Sin leer» para filtrar y «Marcar
  *  leídas». En el teléfono la caja es una hoja que sube desde abajo, con fondo oscurecido.
- *  Abrir un aviso lo marca leído (en la API: vale en todos los dispositivos) y enseña la alerta (openItem):
- *  - si su mesa está en el croquis del local y sigue ocupada, en el croquis: lleva al panel en vivo, el visor de mesas
- *    elige el local, marca la mesa y pone a su lado un recuadro con la foto principal (store/slices/alertFocus);
- *  - si no (ya se fue, no está en el croquis o no se pudo saber), en un modal con la foto y la descripción
- *    (assets/AlertModal).
+ *  Abrir un aviso lo marca leído (en la API: vale en todos los dispositivos) y lo enseña (openItem):
+ *  - un reporte nuevo: lleva a ese informe, en su día y turno, en «Reportes por turno» (/reportes-turno);
+ *  - una alerta cuya mesa está en el croquis del local y sigue ocupada, en el croquis: lleva al panel en vivo, el visor
+ *    de mesas elige el local, marca la mesa y pone a su lado un recuadro con la foto principal (store/slices/alertFocus);
+ *  - cualquier otra alerta (ya se fue, no está en el croquis o no se pudo saber), en un modal con la foto y la
+ *    descripción (assets/AlertModal).
  */
+
+// reportPathOf = «dónde se abre el informe de un aviso de reporte nuevo»: su local, su mes, su día y él mismo (lo mismo
+// que reportPath en la API)
+function reportPathOf(item: InboxNotification) {
+  const meta = item.meta
+  const params = new URLSearchParams()
+  if (meta?.establishment) params.set('local', meta.establishment)
+  if (meta?.date && /^\d{4}-\d{2}-\d{2}$/.test(meta.date)) {
+    params.set('mes', meta.date.slice(0, 7))
+    params.set('dia', meta.date)
+  }
+  if (meta?.documentId) params.set('informe', meta.documentId)
+  return `/reportes-turno?${params.toString()}`
+}
 
 // TOAST_MS = «cuánto se queda a la vista la tarjeta de un aviso nuevo»
 const TOAST_MS = 8_000
@@ -100,8 +115,9 @@ export default function Inbox() {
     if (open) heading.current?.focus()
   }, [open])
 
-  // Lo que se lee de un aviso: lo copiado de la alerta (meta) o, si no lo trae, el texto ya escrito por la API
-  const kindOf = (item: InboxNotification) => alertKindOf(item.meta?.category)
+  // Lo que se lee de un aviso: lo copiado de la alerta (meta) o, si no lo trae (un reporte nuevo: «Turno nocturno ·
+  // sábado, 28 de noviembre de 2026»), el texto ya escrito por la API
+  const kindOf = (item: InboxNotification) => inboxKindOf(item)
   const labelOf = (item: InboxNotification) => t(kindOf(item).labelKey)
   const placeOf = (item: InboxNotification) => item.meta?.place?.trim() || item.i18n?.[locale]?.title || t('alert.noPlace')
   const tableOf = (table: string | null | undefined) => {
@@ -130,11 +146,17 @@ export default function Inbox() {
     }
   }
 
-  // openItem = «abre ese aviso»: leído, y la alerta en el croquis (si su mesa sigue ocupada) o en el modal
+  // openItem = «abre ese aviso»: leído, y el informe (si es un reporte nuevo) o la alerta en el croquis (si su mesa
+  // sigue ocupada) o en el modal
   const openItem = async (item: InboxNotification) => {
     if (opening) return
     inbox.markRead(item._id)
     setToast(null)
+    if (item.type === REPORT_TYPE) {
+      setOpen(false)
+      navigate(reportPathOf(item))
+      return
+    }
     setOpening(item._id)
     const inPlan = await tableOccupied(item)
     setOpening(null)

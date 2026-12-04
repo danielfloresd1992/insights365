@@ -2,12 +2,13 @@
  *
  *  No guarda nada en caché ni toca las peticiones: el portal sigue cargando como siempre.
  *  - push: la API manda cada demora o incidencia de un local asignado (api_jarvis365, notification/strategies/
- *    alert.strategies.js). Se enseña como aviso del sistema aunque el portal esté cerrado: «Demora · Francisca Davie»,
- *    «Demora en limpieza de mesa · Mesa 22». El `tag` es el de la alerta: si vuelve a llegar, reemplaza al anterior.
- *    Si hay ventanas del portal abiertas, además se les pasa el aviso ('insights:push'): la campana lo suma, suena y
- *    asoma su tarjeta (components/Inbox).
- *  - notificationclick: vuelve a la ventana abierta del portal y la lleva a donde dice el aviso (el panel en vivo); si
- *    no hay ninguna abierta, la abre.
+ *    alert.strategies.js) y cada reporte nuevo (report.strategies.js). Se enseña como aviso del sistema aunque el
+ *    portal esté cerrado: «Demora · Francisca Davie», «Demora en limpieza de mesa · Mesa 22»; o «Nuevo reporte ·
+ *    Francisca Davie», «Turno nocturno · sábado, 28 de noviembre de 2026». El `tag` es el de la alerta o el informe: si
+ *    vuelve a llegar, reemplaza al anterior. Si hay ventanas del portal abiertas, además se les pasa el aviso
+ *    ('insights:push'): la campana lo suma, suena y asoma su tarjeta (components/Inbox).
+ *  - notificationclick: vuelve a la ventana abierta del portal y la lleva a donde dice el aviso (el panel en vivo, o el
+ *    informe en /reportes-turno); si no hay ninguna abierta, la abre.
  */
 
 const ICON = '/icons/icon-192.png'
@@ -54,7 +55,10 @@ self.addEventListener('notificationclick', event => {
         return
       }
       await open.focus()
-      if (new URL(open.url).pathname !== target.pathname && 'navigate' in open) await open.navigate(target.href).catch(() => {})
+      // Se compara también la consulta: un reporte nuevo lleva a /reportes-turno con su local, su día y su informe, y
+      // la ventana puede estar ya en /reportes-turno mirando otro
+      const here = new URL(open.url)
+      if ((here.pathname !== target.pathname || here.search !== target.search) && 'navigate' in open) await open.navigate(target.href).catch(() => {})
     })(),
   )
 })

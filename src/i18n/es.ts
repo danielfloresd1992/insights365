@@ -434,10 +434,11 @@ export const es = {
     unreadMark: 'Sin leer',
     groupNew: 'Nuevas',
     groupOld: 'Antes',
-    scope: 'Demoras e incidencias de tus locales.',
+    scope: 'Demoras, incidencias y reportes nuevos de tus locales.',
     category: {
       delay: 'Demora',
       incident: 'Incidencia',
+      report: 'Reporte nuevo',
     },
     modal: {
       description: 'Descripción',
@@ -447,7 +448,7 @@ export const es = {
     loading: 'Trayendo los avisos…',
     failed: 'No se pudieron traer los avisos.',
     retry: 'Intentar de nuevo',
-    empty: 'Aquí llegan las demoras e incidencias de tus locales.',
+    empty: 'Aquí llegan las demoras, las incidencias y los reportes nuevos de tus locales.',
     emptyUnread: 'Nada sin leer.',
     toWall: 'Ver todas en el muro',
     justNow: 'ahora',

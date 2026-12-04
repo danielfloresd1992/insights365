@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
-import { ALERT_TYPE, getInbox, getUnreadCount, markInboxAllRead, markInboxRead, type InboxNotification } from '@/ajax/inbox.ajax'
+import { INBOX_TYPES, getInbox, getUnreadCount, markInboxAllRead, markInboxRead, type InboxNotification } from '@/ajax/inbox.ajax'
 import { socket } from '@/libs/socket'
 
-/*  LA BANDEJA DE LA CAMPANA: las demoras e incidencias de los locales de quien entra
+/*  LA BANDEJA DE LA CAMPANA: las demoras, las incidencias y los reportes nuevos de los locales de quien entra
  *
  *  La reparte la API (canal 'insights', ajax/inbox.ajax): cuando una demora o una incidencia queda validada y enviada
  *  al grupo, se la guarda a cada cliente que ve ese local y se la manda por push. Aquí solo se lee y se marca leída;
@@ -15,9 +15,9 @@ import { socket } from '@/libs/socket'
  *  - cada POLL_MS con la pestaña delante, y al volver a ella, por si las dos cosas anteriores fallan.
  *  Las que llegan y no estaban, sin leer, se pasan a `onFresh` (la tarjeta que asoma y el sonido).
  *
- *  Solo cuentan los avisos de alertas (ALERT_TYPE): una API sin el canal 'insights' devuelve la bandeja del equipo y
- *  su cuenta de no leídos. Si la lista trae algo que no es una alerta, la API es esa: no se le cree la cuenta y se
- *  cuentan las no leídas de la lista.
+ *  Solo cuentan los avisos de alertas y de reportes (INBOX_TYPES): una API sin el canal 'insights' devuelve la bandeja
+ *  del equipo y su cuenta de no leídos. Si la lista trae algo que no es de esos tipos, la API es esa: no se le cree la
+ *  cuenta y se cuentan las no leídas de la lista.
  */
 
 // POLL_MS = «cada cuánto se mira la bandeja aunque no avise nadie»
@@ -53,7 +53,7 @@ export function useInbox(userId: string, onFresh: (items: InboxNotification[]) =
       Promise.all([getInbox(), getUnreadCount()])
         .then(([list, unread]) => {
           if (cancelled) return
-          const alerts = list.filter(item => item.type === ALERT_TYPE)
+          const alerts = list.filter(item => INBOX_TYPES.includes(item.type ?? ''))
           if (known) {
             const fresh = alerts.filter(item => !known?.has(item._id) && !item.read)
             if (fresh.length > 0) onFreshRef.current(fresh)
