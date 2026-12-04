@@ -1,0 +1,76 @@
+/*  LOS COLORES DE LAS GRÁFICAS DE LA ANALÍTICA
+ *
+ *  --an-s1 … --an-s8: las series, en ORDEN FIJO (un local, un año, una demora): la serie 1 es siempre la primera, nunca
+ *  se reparten por puesto. Es la paleta de referencia de la guía de gráficas, validada con su script contra las dos
+ *  superficies del portal (#fffdf7 en claro, #25211a en oscuro): pasa la separación para daltonismo entre vecinas y el
+ *  mínimo de visión normal. En claro, naranja, aguamarina, amarillo y rosa quedan bajo 3:1 sobre el fondo: por eso cada
+ *  gráfica de varias series lleva leyenda, rótulos al final de la línea y su tabla.
+ *  --an-heat-1 … 7: el mapa de calor, un solo tono (azul) de claro a oscuro; en oscuro, al revés: lo poco se funde con
+ *  el fondo y lo mucho brilla. --an-heat-ink-N es el color del texto encima de cada paso.
+ */
+.analytics {
+  --an-s1: #257de0;
+  --an-s2: #f47230;
+  --an-s3: #00b894;
+  --an-s4: #f2a600;
+  --an-s5: #ee7fac;
+  --an-s6: #008a17;
+  --an-s7: #6a4ce2;
+  --an-s8: #ec4647;
+  --an-band: rgb(37 125 224 / 0.16);
+  --an-heat-0: #f1ebde;
+  --an-heat-1: #cce3fd;
+  --an-heat-2: #9dc8f7;
+  --an-heat-3: #6aabf1;
+  --an-heat-4: #338ced;
+  --an-heat-5: #2370cd;
+  --an-heat-6: #1757ac;
+  --an-heat-7: #0e3d7e;
+  --an-heat-ink-dark: #10243f;
+  --an-heat-ink-light: #ffffff;
+}
+
+.dark .analytics {
+  --an-s1: #338ced;
+  --an-s2: #e76624;
+  --an-s3: #00a888;
+  --an-s4: #d28e05;
+  --an-s5: #e24d8b;
+  --an-s6: #0aac23;
+  --an-s7: #9887ef;
+  --an-s8: #eb6263;
+  --an-band: rgb(51 140 237 / 0.2);
+  --an-heat-0: #2c271f;
+  --an-heat-1: #13294a;
+  --an-heat-2: #173a6b;
+  --an-heat-3: #1b4f93;
+  --an-heat-4: #2370cd;
+  --an-heat-5: #338ced;
+  --an-heat-6: #6aabf1;
+  --an-heat-7: #b6d5f8;
+  --an-heat-ink-dark: #0d1d33;
+  --an-heat-ink-light: #f5f0e3;
+}
+
+/* Lo de antes mientras llega lo nuevo: atenuado, sin saltar */
+.analytics-stale {
+  opacity: 0.55;
+  transition: opacity 0.2s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .analytics-fade-in {
+    animation: analytics-fade 0.25s ease-out;
+  }
+}
+
+@keyframes analytics-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -11,7 +11,7 @@ import VoicePanel from './VoicePanel'
 /*  LA BARRA DEL PORTAL (con sesión), fija arriba
  *
  *  Siempre a la vista: fija en lo alto, translúcida y con desenfoque, para que el contenido pase por debajo. La marca,
- *  las pestañas (Panel en vivo y Reporte semanal e intersemanal) y, a la derecha, el idioma, el tema, la voz de las
+ *  las pestañas (Panel en vivo, Reportes por turno, Reporte semanal e intersemanal y Analítica) y, a la derecha, el idioma, el tema, la voz de las
  *  alertas, quién está dentro y salir.
  *  En el móvil (por debajo de md) quedan la marca, el tema y un botón de menú que despliega lo demás.
  *  Mide 64 px en el móvil y 72 en escritorio: el marco del portal deja ese hueco arriba.
@@ -104,6 +104,9 @@ export default function PortalHeader({ userName, onSignOut, signingOut }: Portal
           <NavLink to='/reportes' className={navClasses}>
             <span className='2xl:hidden'>{t('portal.weeklyReportShort')}</span>
             <span className='hidden 2xl:inline'>{t('portal.weeklyReport')}</span>
+          </NavLink>
+          <NavLink to='/analitica' className={navClasses}>
+            {t('portal.analyticsShort')}
           </NavLink>
         </nav>
 
@@ -199,6 +202,13 @@ export default function PortalHeader({ userName, onSignOut, signingOut }: Portal
                 className='flex h-[52px] items-center rounded-xl bg-portal-ctl px-4 text-base font-semibold text-portal-ink'
               >
                 {t('portal.weeklyReport')}
+              </NavLink>
+              <NavLink
+                to='/analitica'
+                onClick={closeMenu}
+                className='flex h-[52px] items-center rounded-xl bg-portal-ctl px-4 text-base font-semibold text-portal-ink'
+              >
+                {t('portal.analytics')}
               </NavLink>
             </nav>
             <LanguageSwitch wide />

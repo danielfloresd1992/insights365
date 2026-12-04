@@ -15,6 +15,7 @@ export const loadPortalLayout = () => import('@/layouts/PortalLayout')
 export const loadLivePanel = () => import('@/routes/livePanel/livePanel.controller')
 export const loadWeeklyReport = () => import('@/routes/weeklyReport/weeklyReport.controller')
 export const loadShiftReports = () => import('@/routes/shiftReports/shiftReports.controller')
+export const loadAnalytics = () => import('@/routes/analytics/analytics.controller')
 export const loadAppLayout = () => import('@/layouts/AppLayout')
 export const loadNotFound = () => import('@/routes/notFound/NotFound')
 

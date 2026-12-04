@@ -1,0 +1,258 @@
+import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { niceMax } from '@/routes/weeklyReport/assets/chartScale'
+import { useElementWidth } from '@/routes/shiftReports/sheets/useElementWidth'
+
+/*  UNA GRÁFICA DE LÍNEAS (SVG, sin librería). Solo pinta.
+ *
+ *  Una o varias series sobre el mismo eje (una sola medida: nunca dos escalas), con una banda opcional (la de la
+ *  predicción) y una raya vertical opcional (hoy). Líneas de 2 px, rejilla de una línea fina y el eje desde cero.
+ *  Al pasar el ratón —o con las flechas, con la gráfica enfocada— sale una línea vertical con el valor de cada serie
+ *  en ese punto. Con dos series o más lleva leyenda arriba y, si son cuatro o menos, el nombre al final de cada línea.
+ *  Una serie `dashed` es una proyección (la única raya discontinua permitida).
+ *
+ *  @param labels    el título de cada punto, para el detalle
+ *  @param tick      el rótulo del eje para el punto i, o null para dejarlo sin rótulo; sin él, se reparten solos
+ *  @param series    { key, name, color, values (null = sin dato), dashed? }
+ *  @param band      { low, high, name }: el área entre dos series (la banda del 80 %)
+ *  @param marker    { index, label }: una raya vertical (hoy)
+ *  @param format    cómo se escribe un valor en el detalle; axisFormat, en el eje (por defecto, el mismo)
+ *  @param label     qué enseña, para lectores de pantalla
+ */
+export type LineSeries = { key: string; name: string; color: string; values: (number | null)[]; dashed?: boolean }
+
+type LineChartProps = {
+  labels: string[]
+  tick?: (index: number) => string | null
+  series: LineSeries[]
+  band?: { low: (number | null)[]; high: (number | null)[]; name: string }
+  marker?: { index: number; label: string }
+  format: (value: number) => string
+  axisFormat?: (value: number) => string
+  label: string
+  height?: number
+}
+
+const PAD = { top: 14, bottom: 28, left: 46 }
+const END_LABEL_WIDTH = 104
+const MIN_TICK_GAP = 58
+
+// pathOf = «el trazo de una serie», cortado donde falta el dato
+function pathOf(values: (number | null)[], x: (index: number) => number, y: (value: number) => number) {
+  let path = ''
+  let open = false
+  values.forEach((value, index) => {
+    if (value === null || !Number.isFinite(value)) {
+      open = false
+      return
+    }
+    path += `${open ? 'L' : 'M'}${x(index).toFixed(1)},${y(value).toFixed(1)}`
+    open = true
+  })
+  return path
+}
+
+export default function LineChart({ labels, tick, series, band, marker, format, axisFormat = format, label, height = 240 }: LineChartProps) {
+  const [ref, width] = useElementWidth()
+  const [active, setActive] = useState<number | null>(null)
+  const titleId = useId()
+  const count = labels.length
+  const endLabels = series.length >= 2 && series.length <= 4 && width >= 520
+  const padRight = endLabels ? END_LABEL_WIDTH : 14
+  const plotWidth = Math.max(10, width - PAD.left - padRight)
+  const plotHeight = height - PAD.top - PAD.bottom
+
+  const top = useMemo(() => {
+    const values = [...series.flatMap(item => item.values), ...(band?.high ?? [])].filter((value): value is number => value !== null && Number.isFinite(value))
+    return niceMax(Math.max(0, ...values))
+  }, [series, band])
+
+  const x = (index: number) => PAD.left + (count <= 1 ? plotWidth / 2 : (index * plotWidth) / (count - 1))
+  const y = (value: number) => PAD.top + plotHeight - (Math.max(0, value) / top) * plotHeight
+
+  // Los rótulos del eje: los que pida `tick`, o repartidos para que no se pisen
+  // (el hueco crece con el rótulo más largo: «mié, 21 oct» no cabe en lo que cabe «08»)
+  const tickGap = Math.max(MIN_TICK_GAP, Math.max(0, ...labels.map(text => text.length)) * 6.4 + 16)
+  const step = Math.max(1, Math.ceil(count / Math.max(1, Math.floor(plotWidth / tickGap))))
+  const ticks = labels.map((text, index) => (tick ? tick(index) : index % step === 0 ? text : null))
+
+  // Los nombres al final de cada línea, separados para que no se monten
+  const ends = endLabels
+    ? series
+        .map(item => {
+          let last = -1
+          item.values.forEach((value, index) => { if (value !== null && Number.isFinite(value)) last = index })
+          return last === -1 ? null : { key: item.key, name: item.name, color: item.color, x: x(last), y: y(item.values[last] as number) }
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null)
+        .sort((a, b) => a.y - b.y)
+        .reduce<{ key: string; name: string; color: string; x: number; y: number }[]>((placed, item) => {
+          const previous = placed[placed.length - 1]
+          placed.push({ ...item, y: previous && item.y - previous.y < 14 ? previous.y + 14 : item.y })
+          return placed
+        }, [])
+        // Si al separarlos se salen por abajo (todas acaban en cero), se suben desde el último, cada uno lo justo
+        .reduceRight<{ key: string; name: string; color: string; x: number; y: number }[]>((fitted, item) => {
+          const limit = fitted.length ? fitted[0].y - 14 : PAD.top + plotHeight
+          return [{ ...item, y: Math.min(item.y, limit) }, ...fitted]
+        }, [])
+    : []
+
+  const indexAt = (clientX: number, rect: DOMRect) => {
+    if (count === 0) return null
+    const relative = clientX - rect.left - PAD.left
+    return Math.min(count - 1, Math.max(0, Math.round(count <= 1 ? 0 : (relative / plotWidth) * (count - 1))))
+  }
+  const onPointerMove = (event: PointerEvent<SVGSVGElement>) => setActive(indexAt(event.clientX, event.currentTarget.getBoundingClientRect()))
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') return setActive(null)
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return
+    event.preventDefault()
+    setActive(current => {
+      if (event.key === 'Home') return 0
+      if (event.key === 'End') return count - 1
+      const from = current ?? count - 1
+      return Math.min(count - 1, Math.max(0, from + (event.key === 'ArrowRight' ? 1 : -1)))
+    })
+  }
+
+  const showLegend = series.length > 1 || band
+  const tooltipLeft = active === null ? 0 : x(active)
+  const flip = tooltipLeft > width * 0.6
+
+  return (
+    <figure className='m-0 flex min-w-0 flex-col gap-2'>
+      <figcaption id={titleId} className='sr-only'>{label}</figcaption>
+      {showLegend && (
+        <ul className='m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-portal-muted' aria-hidden='true'>
+          {series.map(item => (
+            <li key={item.key} className='inline-flex items-center gap-1.5'>
+              <svg width='18' height='8'><line x1='1' y1='4' x2='17' y2='4' stroke={item.color} strokeWidth='2.5' strokeLinecap='round' strokeDasharray={item.dashed ? '4 3' : undefined} /></svg>
+              {item.name}
+            </li>
+          ))}
+          {band && (
+            <li className='inline-flex items-center gap-1.5'>
+              <span className='h-2.5 w-4 rounded-[3px]' style={{ background: 'var(--an-band)' }} />
+              {band.name}
+            </li>
+          )}
+        </ul>
+      )}
+      <div
+        ref={ref}
+        tabIndex={0}
+        role='group'
+        aria-labelledby={titleId}
+        onKeyDown={onKeyDown}
+        onBlur={() => setActive(null)}
+        className='relative w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-portal-ink'
+        style={{ height }}
+      >
+        {width > 0 && (
+          <svg width={width} height={height} className='block touch-pan-y' onPointerMove={onPointerMove} onPointerLeave={() => setActive(null)} aria-hidden='true'>
+            {/* La rejilla: cinco líneas finas; rótulo en el cero, la mitad y el tope (la mitad se calla si al escribirla
+                repite el tope: en una escala de 0 a 1 sin decimales, «0,5» saldría «1») */}
+            {[0, 0.25, 0.5, 0.75, 1].map(fraction => (
+              <g key={fraction}>
+                <line x1={PAD.left} x2={PAD.left + plotWidth} y1={y(top * fraction)} y2={y(top * fraction)} stroke='var(--color-portal-line)' strokeWidth='1' />
+                {fraction % 0.5 === 0 && !(fraction === 0.5 && axisFormat(top / 2) === axisFormat(top)) && (
+                  <text x={PAD.left - 8} y={y(top * fraction) + 3.5} textAnchor='end' className='fill-portal-muted font-plex-mono text-[10.5px]'>
+                    {axisFormat(top * fraction)}
+                  </text>
+                )}
+              </g>
+            ))}
+
+            {ticks.map((text, index) =>
+              text === null ? null : (
+                <text key={index} x={x(index)} y={height - 8} textAnchor={index === 0 && count > 1 ? 'start' : index === count - 1 && count > 1 ? 'end' : 'middle'} className='fill-portal-muted text-[11px]'>
+                  {text}
+                </text>
+              ),
+            )}
+
+            {marker && marker.index >= 0 && marker.index < count && (
+              <g>
+                <line x1={x(marker.index)} x2={x(marker.index)} y1={PAD.top - 4} y2={PAD.top + plotHeight} stroke='var(--color-portal-ring)' strokeWidth='1.5' />
+                <text x={x(marker.index) + 5} y={PAD.top + 6} className='fill-portal-muted text-[10.5px] font-semibold'>{marker.label}</text>
+              </g>
+            )}
+
+            {band && (
+              <path
+                d={(() => {
+                  const points = band.low.map((low, index) => ({ index, low, high: band.high[index] })).filter(point => point.low !== null && point.high !== null)
+                  if (!points.length) return ''
+                  const upper = points.map(point => `${x(point.index).toFixed(1)},${y(point.high as number).toFixed(1)}`)
+                  const lower = [...points].reverse().map(point => `${x(point.index).toFixed(1)},${y(point.low as number).toFixed(1)}`)
+                  return `M${upper.join('L')}L${lower.join('L')}Z`
+                })()}
+                fill='var(--an-band)'
+              />
+            )}
+
+            {series.map(item => (
+              <path
+                key={item.key}
+                d={pathOf(item.values, x, y)}
+                fill='none'
+                stroke={item.color}
+                strokeWidth='2'
+                strokeLinejoin='round'
+                strokeLinecap='round'
+                strokeDasharray={item.dashed ? '6 5' : undefined}
+              />
+            ))}
+
+            {/* Un punto suelto (sin vecinos) no se vería como línea: va con su marca */}
+            {series.map(item =>
+              item.values.map((value, index) => {
+                const lonely = value !== null && (index === 0 || item.values[index - 1] === null) && (index === count - 1 || item.values[index + 1] === null)
+                return lonely ? <circle key={`${item.key}-${index}`} cx={x(index)} cy={y(value as number)} r='3.5' fill={item.color} /> : null
+              }),
+            )}
+
+            {ends.map(item => (
+              <text key={item.key} x={x(count - 1) + 8} y={item.y + 4} className='fill-portal-ink text-[11.5px] font-medium'>
+                <tspan fill={item.color}>● </tspan>
+                {item.name.length > 13 ? `${item.name.slice(0, 12)}…` : item.name}
+              </text>
+            ))}
+
+            {active !== null && (
+              <g>
+                <line x1={x(active)} x2={x(active)} y1={PAD.top} y2={PAD.top + plotHeight} stroke='var(--color-portal-ink)' strokeOpacity='0.35' strokeWidth='1' />
+                {series.map(item => {
+                  const value = item.values[active]
+                  return value === null || !Number.isFinite(value) ? null : (
+                    <circle key={item.key} cx={x(active)} cy={y(value)} r='4.5' fill={item.color} stroke='var(--color-portal-surface)' strokeWidth='2' />
+                  )
+                })}
+              </g>
+            )}
+          </svg>
+        )}
+
+        {active !== null && width > 0 && (
+          <div
+            role='status'
+            className='pointer-events-none absolute top-1 z-10 w-max max-w-[260px] rounded-lg bg-portal-ink px-2.5 py-1.5 text-xs text-portal-page shadow-lg'
+            style={flip ? { right: width - tooltipLeft + 12 } : { left: tooltipLeft + 12 }}
+          >
+            <span className='block font-semibold'>{labels[active]}</span>
+            {series.map(item => (
+              <span key={item.key} className='flex items-center gap-1.5 opacity-95'>
+                <span aria-hidden='true' className='inline-block h-2 w-2 flex-none rounded-full' style={{ background: item.color }} />
+                {series.length > 1 || band ? `${item.name}: ` : ''}
+                {item.values[active] === null || item.values[active] === undefined ? '—' : format(item.values[active] as number)}
+              </span>
+            ))}
+            {band && band.low[active] !== null && band.high[active] !== null && (
+              <span className='block opacity-80'>{`${band.name}: ${format(band.low[active] as number)} – ${format(band.high[active] as number)}`}</span>
+            )}
+          </div>
+        )}
+      </div>
+    </figure>
+  )
+}

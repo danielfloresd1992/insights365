@@ -4,6 +4,7 @@ import { AccessFallback, LandingFallback, PageFallback, PortalFallback } from '.
 import {
   fresh,
   loadAccess,
+  loadAnalytics,
   loadAppLayout,
   loadForgot,
   loadLanding,
@@ -23,7 +24,8 @@ import {
  *  '/acceso/restablecer' es donde abre ese enlace (la API arma la dirección: RESET_PATH en passwordReset.lib.ts). Las
  *  tres viven en routes/access/, porque comparten el marco. Las pantallas con sesión cuelgan del marco del portal (PortalLayout),
  *  que sin sesión manda a '/acceso': hoy, '/en-vivo', el panel en vivo, con el muro de alertas dentro, '/reportes',
- *  el reporte semanal e intersemanal, y '/reportes-turno', los informes diarios de cada turno. '/inicio' y '/muro' (donde estaba el muro antes del panel) llevan al panel.
+ *  el reporte semanal e intersemanal, '/reportes-turno', los informes diarios de cada turno, y '/analitica', la analítica
+ *  de las rotaciones. '/inicio' y '/muro' (donde estaba el muro antes del panel) llevan al panel.
  *  Cada pantalla nueva va en routes/<nombre>/ con su <nombre>.controller.tsx, y se registra aquí. La última, '*',
  *  recoge lo que no existe.
  *
@@ -74,6 +76,7 @@ export const router = createBrowserRouter([
       { path: '/en-vivo', lazy: page(loadLivePanel) },
       { path: '/reportes', lazy: page(loadWeeklyReport) },
       { path: '/reportes-turno', lazy: page(loadShiftReports) },
+      { path: '/analitica', lazy: page(loadAnalytics) },
       { path: '/muro', element: <Navigate to='/en-vivo' replace /> },
       { path: '/inicio', element: <Navigate to='/en-vivo' replace /> },
     ],
