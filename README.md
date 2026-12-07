@@ -33,7 +33,9 @@ npm run lint      # oxlint
 npm run preview   # sirve lo compilado
 ```
 
-Antes de arrancar, copia `.env.example` a `.env` y pon la dirección de la API en `VITE_API_URL`.
+Antes de arrancar, copia `.env.example` a `.env`.
+
+**La API va por el dominio del portal.** Sin `VITE_API_URL`, el portal pide la API a su propio dominio, en `/api_jarvis/v1/`, y quien la reenvía a `amazona365.ddns.net` es su servidor: Netlify (`public/_redirects`) o Vite (`vite.config.ts`). Así la cookie de sesión es propia. Safari bloquea las cookies de otro dominio, así que con la API en una dirección ajena (`VITE_API_URL=https://…`) se entra en Chrome pero **no en Safari**. El socket sí va directo a la API, porque no lleva cookie.
 
 ## Estructura
 

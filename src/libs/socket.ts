@@ -8,11 +8,12 @@ import { io, type Socket } from 'socket.io-client'
  *  Se crea sin conectar (autoConnect: false): importar este archivo no abre nada. Quien lo use llama a
  *  socket.connect() cuando haga falta, y socket.disconnect() al cerrar sesión.
  *  Sin withCredentials: el socket.io de la API acepta cualquier origen ("*"), y con "*" el navegador no deja mandar
- *  cookies; la sesión no viaja por aquí.
+ *  cookies; la sesión no viaja por aquí. Por eso el socket va directo a la API y no por el dominio del portal, como
+ *  las peticiones (libs/http.ts): no tiene cookie que Safari pueda bloquear, y Netlify no reenvía sockets.
  */
 
-// DEFAULT_SOCKET_URL = «el socket de Jarvis365 cuando .env no dice otro»: la misma dirección y puerto que la API
-const DEFAULT_SOCKET_URL = 'wss://72.68.60.201:3006'
+// DEFAULT_SOCKET_URL = «el socket de Jarvis365 cuando .env no dice otro»: el dominio público de la API, por el 443
+const DEFAULT_SOCKET_URL = 'wss://amazona365.ddns.net'
 
 // SOCKET_URL = «a dónde se conecta el socket»
 export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL?.trim() || DEFAULT_SOCKET_URL
