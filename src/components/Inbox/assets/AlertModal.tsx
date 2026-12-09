@@ -2,12 +2,14 @@ import { useEffect, useId, useRef, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { PathIcon } from '@/components/PortalIcons'
+import WhatsAppText from '@/components/WhatsAppText'
 
 /*  UNA ALERTA DE LA CAMPANA, EN UN MODAL: cuando su mesa ya no está ocupada (o no está en el croquis)
  *
  *  La foto principal de la alerta a lo grande y, al lado (debajo en el teléfono), qué es (demora o incidencia), el
- *  local, la alerta con su mesa, cuándo llegó y su descripción: el texto que se mandó al grupo, sin las marcas de
- *  WhatsApp. Abajo, ir al muro o cerrar. Se cierra también con Escape o pulsando fuera.
+ *  local, la alerta con su mesa, cuándo llegó y su descripción: el texto que se mandó al grupo, con el formato de
+ *  WhatsApp (negritas, cursivas, tachados, listas…: WhatsAppText). Abajo, ir al muro o cerrar. Se cierra también con
+ *  Escape o pulsando fuera.
  *  Solo pinta: lo que enseña se lo da la campana (components/Inbox).
  */
 type AlertModalProps = {
@@ -24,13 +26,6 @@ type AlertModalProps = {
 }
 
 const CLOSE = 'M6 6l12 12M18 6 6 18'
-
-// plainText = «el texto del grupo sin las marcas de WhatsApp» (*negrita*, _cursiva_, ~tachado~) ni líneas vacías de más
-const plainText = (text: string) =>
-  text
-    .replace(/([*_~])(\S(?:[^\n]*?\S)?)\1/g, '$2')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
 
 export default function AlertModal({ image, icon, color, label, place, what, when, whenFull, description, onClose }: AlertModalProps) {
   const { t } = useTranslation()
@@ -84,7 +79,9 @@ export default function AlertModal({ image, icon, color, label, place, what, whe
 
           <section aria-label={t('inbox.modal.description')} className='flex flex-col gap-1.5 rounded-2xl bg-portal-ctl p-4 ring-1 ring-inset ring-portal-line'>
             <h3 className='m-0 text-[11.5px] font-bold uppercase tracking-[0.1em] text-portal-muted'>{t('inbox.modal.description')}</h3>
-            <p className='m-0 whitespace-pre-line text-[14px] leading-relaxed text-portal-ink'>{description ? plainText(description) : t('inbox.modal.noDescription')}</p>
+            {description?.trim()
+              ? <WhatsAppText text={description} className='text-[14px] leading-relaxed text-portal-ink' />
+              : <p className='m-0 text-[14px] leading-relaxed text-portal-muted'>{t('inbox.modal.noDescription')}</p>}
           </section>
 
           <div className='mt-auto flex flex-wrap items-center gap-2 pt-1'>
