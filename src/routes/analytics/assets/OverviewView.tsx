@@ -7,7 +7,7 @@ import Heatmap from '../charts/Heatmap'
 import LineChart from '../charts/LineChart'
 import RankBars from '../charts/RankBars'
 import { downloadCsv } from '../csv'
-import { OPERATIONAL_HOURS, changeOf, dayLabel, formatNumber, formatPercent, formatSeconds, hourLabel, hourRange, movingAverage, weekdayName } from '../format'
+import { OPERATIONAL_HOURS, changeOf, dayLabel, formatNumber, formatPercent, formatSeconds, hourLabel, hourRange, movingAverage, rangeParts, weekdayName, yearMatters } from '../format'
 import type { Resource } from '../hook/useResource'
 import { DataTable, Loaded, Segmented, ShiftSplit, Stat, TableToggle } from './ui'
 
@@ -30,7 +30,7 @@ function Overview({ data, single }: { data: AnalyticsData; single: boolean }) {
   const { totals, previous, peak } = data
 
   if (totals.rotations === 0 && totals.takeOut === 0) {
-    return <Notice>{t('analytics.empty', { from: dayLabel(data.from, language), to: dayLabel(data.to, language) })}</Notice>
+    return <Notice>{t('analytics.empty', rangeParts(data.from, data.to, language))}</Notice>
   }
 
   // Cuántos lunes, martes… tiene el rango: el promedio del mapa de calor divide por ellos
@@ -68,7 +68,7 @@ function Overview({ data, single }: { data: AnalyticsData; single: boolean }) {
         <Stat
           label={t('analytics.overview.bestDay')}
           value={peak.day ? number(peak.day.rotations) : '—'}
-          sub={peak.day ? dayLabel(peak.day.day, language, true) : undefined}
+          sub={peak.day ? dayLabel(peak.day.day, language, true, yearMatters(data.from, data.to)) : undefined}
         />
         <Stat
           label={t('analytics.overview.firstTouch')}
@@ -92,8 +92,8 @@ function Overview({ data, single }: { data: AnalyticsData; single: boolean }) {
       <Card title={t('analytics.overview.dailyTitle')} note={t('analytics.overview.dailyNote')}>
         <LineChart
           label={t('analytics.overview.dailyTitle')}
-          labels={data.daily.map(item => dayLabel(item.day, language, true))}
-          tick={data.daily.length <= 14 ? index => dayLabel(data.daily[index].day, language) : undefined}
+          labels={data.daily.map(item => dayLabel(item.day, language, true, yearMatters(data.from, data.to)))}
+          days={data.daily.map(item => item.day)}
           series={[
             { key: 'rotations', name: t('analytics.overview.rotations'), color: 'var(--an-s1)', values: rotationsSeries },
             ...(data.daily.length >= 14 ? [{ key: 'average', name: t('analytics.overview.movingAverage'), color: 'var(--an-s2)', values: movingAverage(rotationsSeries) }] : []),
@@ -106,7 +106,7 @@ function Overview({ data, single }: { data: AnalyticsData; single: boolean }) {
             caption={t('analytics.overview.dailyTitle')}
             maxHeight={320}
             columns={[{ key: 'day', label: t('analytics.table.day') }, { key: 'rotations', label: t('analytics.overview.rotations'), numeric: true }, { key: 'takeOut', label: t('analytics.overview.takeOut'), numeric: true }]}
-            rows={data.daily.map(item => ({ key: item.day, cells: { day: dayLabel(item.day, language, true), rotations: number(item.rotations), takeOut: number(item.takeOut) }, sort: { day: item.day, rotations: item.rotations, takeOut: item.takeOut } }))}
+            rows={data.daily.map(item => ({ key: item.day, cells: { day: dayLabel(item.day, language, true, yearMatters(data.from, data.to)), rotations: number(item.rotations), takeOut: number(item.takeOut) }, sort: { day: item.day, rotations: item.rotations, takeOut: item.takeOut } }))}
           />
         </TableToggle>
       </Card>

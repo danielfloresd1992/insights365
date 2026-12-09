@@ -1,6 +1,8 @@
 import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { niceMax } from '@/routes/weeklyReport/assets/chartScale'
 import { useElementWidth } from '@/routes/shiftReports/sheets/useElementWidth'
+import { dayAxis } from '../format'
 
 /*  UNA GRÁFICA DE LÍNEAS (SVG, sin librería). Solo pinta.
  *
@@ -12,6 +14,8 @@ import { useElementWidth } from '@/routes/shiftReports/sheets/useElementWidth'
  *
  *  @param labels    el título de cada punto, para el detalle
  *  @param tick      el rótulo del eje para el punto i, o null para dejarlo sin rótulo; sin él, se reparten solos
+ *  @param days      si cada punto es un día, sus 'AAAA-MM-DD': el eje elige solo el paso que cabe en su ancho (días,
+ *                   semanas, quincenas, meses, trimestres…) y pone el año donde cambia (dayAxis). Manda sobre `tick`
  *  @param series    { key, name, color, values (null = sin dato), dashed? }
  *  @param band      { low, high, name }: el área entre dos series (la banda del 80 %)
  *  @param marker    { index, label }: una raya vertical (hoy)
@@ -25,6 +29,7 @@ export type LineSeries = { key: string; name: string; color: string; values: (nu
 type LineChartProps = {
   labels: string[]
   tick?: (index: number) => string | null
+  days?: string[]
   series: LineSeries[]
   band?: { low: (number | null)[]; high: (number | null)[]; name: string }
   marker?: { index: number; label: string }
@@ -55,7 +60,8 @@ function pathOf(values: (number | null)[], x: (index: number) => number, y: (val
   return path
 }
 
-export default function LineChart({ labels, tick, series, band, marker, highlight, format, axisFormat = format, label, height = 240 }: LineChartProps) {
+export default function LineChart({ labels, tick, days, series, band, marker, highlight, format, axisFormat = format, label, height = 240 }: LineChartProps) {
+  const { i18n } = useTranslation()
   const [ref, width] = useElementWidth()
   const [active, setActive] = useState<number | null>(null)
   const titleId = useId()
@@ -81,7 +87,7 @@ export default function LineChart({ labels, tick, series, band, marker, highligh
   const placed = wanted.flatMap((text, index) => (text === null ? [] : [index]))
   const every = Math.max(1, Math.ceil(placed.length / Math.max(1, Math.floor(plotWidth / tickGap))))
   const kept = new Set(placed.filter((_, order) => order % every === 0))
-  const ticks = wanted.map((text, index) => (kept.has(index) ? text : null))
+  const ticks = days?.length === count ? dayAxis(days, i18n.language, plotWidth) : wanted.map((text, index) => (kept.has(index) ? text : null))
 
   // Los nombres al final de cada línea, separados para que no se monten
   const ends = endLabels

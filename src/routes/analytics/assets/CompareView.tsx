@@ -5,7 +5,7 @@ import { Card, Notice } from '@/routes/weeklyReport/assets/parts'
 import RankBars from '../charts/RankBars'
 import Sparkline from '../charts/Sparkline'
 import { downloadCsv } from '../csv'
-import { dayLabel, formatNumber, formatPercent, formatSeconds, hourLabel } from '../format'
+import { formatNumber, formatPercent, formatSeconds, hourLabel, rangeParts } from '../format'
 import type { Resource } from '../hook/useResource'
 import { DataTable, Loaded, Segmented } from './ui'
 
@@ -109,7 +109,7 @@ function Compare({ data }: { data: AnalyticsData }) {
   const [metric, setMetric] = useState<Metric>('rotations')
   const [sharedScale, setSharedScale] = useState(true)
 
-  if (!data.establishments.length) return <Notice>{t('analytics.empty', { from: dayLabel(data.from, language), to: dayLabel(data.to, language) })}</Notice>
+  if (!data.establishments.length) return <Notice>{t('analytics.empty', rangeParts(data.from, data.to, language))}</Notice>
 
   const rows = group === 'local' ? data.establishments.map(fromLocal) : byFranchise(data.establishments, t('analytics.compare.noFranchise'))
   const format = (key: Metric, value: number | null) => {
@@ -187,7 +187,7 @@ function Compare({ data }: { data: AnalyticsData }) {
         </button>
       </Card>
 
-      <Card title={t('analytics.compare.trendTitle')} note={t('analytics.compare.trendNote', { from: dayLabel(data.from, language), to: dayLabel(data.to, language) })}>
+      <Card title={t('analytics.compare.trendTitle')} note={t('analytics.compare.trendNote', rangeParts(data.from, data.to, language))}>
         <Segmented
           label={t('analytics.compare.scaleLabel')}
           value={sharedScale ? 'shared' : 'own'}

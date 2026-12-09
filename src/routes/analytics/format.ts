@@ -67,9 +67,68 @@ export const weekdayName = (index: number, language: string, width: 'long' | 'sh
 export const monthName = (index: number, language: string, width: 'long' | 'short' = 'short') =>
   capitalize(dateFormat(language, { month: width }).format(new Date(Date.UTC(2026, index, 15, 12))).replace('.', ''))
 
-// dayLabel = «4 dic»; con weekday, «vie 4 dic»
-export const dayLabel = (day: string, language: string, weekday = false) =>
-  dateFormat(language, weekday ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short' }).format(dayDate(day)).replace(/\./g, '')
+// dayLabel = «4 dic»; con weekday, «vie 4 dic»; con year, «4 dic 2025»
+export const dayLabel = (day: string, language: string, weekday = false, year = false) =>
+  dateFormat(language, { ...(weekday ? { weekday: 'short' } : {}), day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) }).format(dayDate(day)).replace(/\./g, '')
+
+// yearMatters = «hace falta decir el año»: el rango cruza de un año a otro, o no es el año de hoy
+export const yearMatters = (from: string, to: string) => from.slice(0, 4) !== to.slice(0, 4) || to.slice(0, 4) !== operationalToday().slice(0, 4)
+
+// rangeParts = «los dos extremos de un rango, como se leen»: «1 ene» y «9 dic» dentro del año de hoy; «1 ene» y
+// «9 dic 2025» en otro año; «10 dic 2025» y «9 dic 2026» si cruza de año (sin el año en los dos, «10 dic – 9 dic» no
+// dice cuál va primero)
+export function rangeParts(from: string, to: string, language: string) {
+  const crosses = from.slice(0, 4) !== to.slice(0, 4)
+  return { from: dayLabel(from, language, false, crosses), to: dayLabel(to, language, false, yearMatters(from, to)) }
+}
+
+// AXIS_STEPS = «los pasos posibles de un eje de días», del más fino al más grueso: qué día abre cada tramo (weekdayOf
+// 0 es lunes) y si su rótulo es el día («4 dic») o el mes («Dic»)
+const AXIS_STEPS: { starts: (day: string) => boolean; month: boolean }[] = [
+  { starts: () => true, month: false },
+  { starts: day => weekdayOf(day) === 0, month: false },
+  { starts: day => day.endsWith('-01') || day.endsWith('-16'), month: false },
+  { starts: day => day.endsWith('-01'), month: true },
+  { starts: day => day.endsWith('-01') && Number(day.slice(5, 7)) % 2 === 1, month: true },
+  { starts: day => day.endsWith('-01') && Number(day.slice(5, 7)) % 3 === 1, month: true },
+  { starts: day => day.endsWith('-01') && Number(day.slice(5, 7)) % 6 === 1, month: true },
+  { starts: day => day.endsWith('-01-01'), month: true },
+]
+// AXIS_CHAR_PX, AXIS_GAP_PX = «lo que mide una letra del eje (11 px) y el aire mínimo entre dos rótulos»
+const AXIS_CHAR_PX = 6.4
+const AXIS_GAP_PX = 14
+
+// dayAxis = «los rótulos de un eje de días que caben en `width` px»: prueba los pasos de AXIS_STEPS (cada día, cada
+// lunes, quincenas, meses, cada dos meses, trimestres, semestres, años) y se queda con el más fino cuyos rótulos no se
+// pisan. El año va en el primer rótulo y donde cambia, si importa (yearMatters). Devuelve uno por día (null = sin rótulo)
+export function dayAxis(days: string[], language: string, width: number): (string | null)[] {
+  const count = days.length
+  if (count === 0) return []
+  const withYear = yearMatters(days[0], days[count - 1])
+  const x = (index: number) => (count <= 1 ? width / 2 : (index * width) / (count - 1))
+  const fits = (marks: { index: number; text: string }[]) =>
+    marks.every((mark, order) => order === 0 || x(mark.index) - x(marks[order - 1].index) >= ((marks[order - 1].text.length + mark.text.length) * AXIS_CHAR_PX) / 2 + AXIS_GAP_PX)
+
+  const labelled = (step: (typeof AXIS_STEPS)[number]) => {
+    let year = ''
+    return days.flatMap((day, index) => {
+      if (!step.starts(day)) return []
+      const showYear = withYear && day.slice(0, 4) !== year
+      year = day.slice(0, 4)
+      const text = step.month ? `${monthName(Number(day.slice(5, 7)) - 1, language)}${showYear ? ` ${year}` : ''}` : dayLabel(day, language, false, showYear)
+      return [{ index, text }]
+    })
+  }
+
+  // El más fino que cabe con al menos dos rótulos; si ninguno (unos pocos días en muy poco ancho), el primero y el último
+  const marks = AXIS_STEPS.map(labelled).find(list => list.length >= 2 && fits(list)) ?? [
+    { index: 0, text: dayLabel(days[0], language, false, withYear) },
+    ...(count > 1 ? [{ index: count - 1, text: dayLabel(days[count - 1], language, false, withYear) }] : []),
+  ]
+  const ticks: (string | null)[] = new Array(count).fill(null)
+  marks.forEach(mark => { ticks[mark.index] = mark.text })
+  return ticks
+}
 
 // monthKeyLabel = «nov 2026» de '2026-11'
 export const monthKeyLabel = (key: string, language: string) => `${monthName(Number(key.slice(5, 7)) - 1, language)} ${key.slice(0, 4)}`
@@ -135,6 +194,11 @@ export function formatChange(change: NonNullable<Change>, points: boolean, langu
   return `${change.value > 0 ? '+' : ''}${formatNumber(change.value, language, 1)} ${points ? 'pts' : '%'}`
 }
 
-// movingAverage = «la media de los `size` días que acaban en cada uno»; null hasta tener `size`
-export const movingAverage = (values: number[], size = 7) =>
-  values.map((_, index) => (index + 1 < size ? null : values.slice(index + 1 - size, index + 1).reduce((sum, value) => sum + value, 0) / size))
+// movingAverage = «la media de los `size` días que acaban en cada uno»; null hasta tener `size`. Un día sin dato (null,
+// un día sin informe) no cuenta como cero: la media es de los días que lo tienen, si son al menos la mitad
+export const movingAverage = (values: (number | null)[], size = 7) =>
+  values.map((_, index) => {
+    if (index + 1 < size) return null
+    const known = values.slice(index + 1 - size, index + 1).filter((value): value is number => value !== null)
+    return known.length * 2 >= size ? known.reduce((sum, value) => sum + value, 0) / known.length : null
+  })

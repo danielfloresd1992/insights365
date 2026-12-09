@@ -6,7 +6,7 @@ import { Card, Notice } from '@/routes/weeklyReport/assets/parts'
 import LineChart from '../charts/LineChart'
 import RankBars from '../charts/RankBars'
 import { downloadCsv } from '../csv'
-import { OPERATIONAL_HOURS, dayLabel, formatNumber, formatPercent } from '../format'
+import { OPERATIONAL_HOURS, dayLabel, formatNumber, formatPercent, yearMatters } from '../format'
 import { useResource, type Resource } from '../hook/useResource'
 import { DataTable, Loaded, Stat, TableToggle } from './ui'
 
@@ -39,6 +39,8 @@ function Delays({ data }: { data: AnalyticsData }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const { totals, rates, daily } = data.incidents
+  // yearly = «los días llevan el año»: el rango cruza de año o no es el de hoy
+  const yearly = yearMatters(data.from, data.to)
   const number = (value: number) => formatNumber(value, language)
 
   return (
@@ -55,8 +57,8 @@ function Delays({ data }: { data: AnalyticsData }) {
       <Card title={t('analytics.incidents.dailyTitle')} note={t('analytics.incidents.dailyNote')}>
         <LineChart
           label={t('analytics.incidents.dailyTitle')}
-          labels={daily.map(item => dayLabel(item.day, language, true))}
-          tick={daily.length <= 14 ? index => dayLabel(daily[index].day, language) : undefined}
+          labels={daily.map(item => dayLabel(item.day, language, true, yearly))}
+          days={daily.map(item => item.day)}
           series={KINDS.map(kind => ({ key: kind, name: t(`analytics.incidents.short.${kind}`), color: KIND_COLOR[kind], values: daily.map(item => item[kind]) }))}
           format={number}
         />
@@ -65,7 +67,7 @@ function Delays({ data }: { data: AnalyticsData }) {
             caption={t('analytics.incidents.dailyTitle')}
             maxHeight={320}
             columns={[{ key: 'day', label: t('analytics.table.day') }, ...KINDS.map(kind => ({ key: kind, label: t(`analytics.incidents.kind.${kind}`), numeric: true }))]}
-            rows={daily.map(item => ({ key: item.day, cells: { day: dayLabel(item.day, language, true), ...Object.fromEntries(KINDS.map(kind => [kind, number(item[kind])])) } }))}
+            rows={daily.map(item => ({ key: item.day, cells: { day: dayLabel(item.day, language, true, yearly), ...Object.fromEntries(KINDS.map(kind => [kind, number(item[kind])])) } }))}
           />
         </TableToggle>
       </Card>

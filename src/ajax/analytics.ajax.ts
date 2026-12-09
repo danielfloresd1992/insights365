@@ -77,6 +77,19 @@ export type DishAnalytics = {
   preparationDelayRate: number | null
 }
 
+// ReportVolume = «las rotaciones según el resumen de los informes diarios» (api_jarvis365, reportVolume). `daily` va
+// alineado con AnalyticsData.daily: null = ese día no hay informe (no se sabe; no es cero), y `reports` dice cuántos
+// informes hubo cada día. Con turno, solo los informes de ese turno
+export type ReportVolume = {
+  daily: (number | null)[]
+  reports: number[]
+  rotations: number
+  activeDays: number
+  perActiveDay: number | null
+  peakDay: { day: string; rotations: number } | null
+  previous: { rotations: number; activeDays: number }
+}
+
 export type AnalyticsData = {
   from: string
   to: string
@@ -119,6 +132,8 @@ export type AnalyticsData = {
   establishments: EstablishmentAnalytics[]
   tables: { establishment: string; establishmentName: string; table: string; rotations: number; occupancy: DurationStats }[]
   managers: { establishment: string; establishmentName: string; name: string; touches: number; rotations: number }[]
+  // reports = «las rotaciones del resumen de los informes»: null si la API no pudo leerlos; falta en una API anterior
+  reports?: ReportVolume | null
 }
 
 /** El tablero de un rango de días. */

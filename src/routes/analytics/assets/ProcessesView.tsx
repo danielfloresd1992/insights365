@@ -4,7 +4,7 @@ import type { AnalyticsData, DishAnalytics } from '@/ajax/analytics.ajax'
 import { Card, Notice } from '@/routes/weeklyReport/assets/parts'
 import RankBars from '../charts/RankBars'
 import { downloadCsv } from '../csv'
-import { dayLabel, formatNumber, formatPercent, formatSeconds } from '../format'
+import { formatNumber, formatPercent, formatSeconds, rangeParts } from '../format'
 import type { Resource } from '../hook/useResource'
 import { DataTable, Loaded, Stat, TableToggle } from './ui'
 
@@ -42,7 +42,7 @@ function Processes({ data }: { data: AnalyticsData }) {
   const [metric, setMetric] = useState<DishMetric>('processes')
   const { stages, totals } = data
 
-  if (!totals.processes) return <Notice>{t('analytics.processes.empty', { from: dayLabel(data.from, language), to: dayLabel(data.to, language) })}</Notice>
+  if (!totals.processes) return <Notice>{t('analytics.processes.empty', rangeParts(data.from, data.to, language))}</Notice>
 
   const formatDish = (key: DishMetric, value: number) =>
     key === 'processes' || key === 'earlyMarks' ? formatNumber(value, language) : key === 'preparationDelayRate' ? formatPercent(value, language) : formatSeconds(value)

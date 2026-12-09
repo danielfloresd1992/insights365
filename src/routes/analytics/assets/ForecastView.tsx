@@ -4,7 +4,7 @@ import BarChart from '@/routes/weeklyReport/assets/BarChart'
 import { Card, Notice } from '@/routes/weeklyReport/assets/parts'
 import LineChart from '../charts/LineChart'
 import { downloadCsv } from '../csv'
-import { addDays, changeOf, dayLabel, formatNumber, hourLabel, monthKeyLabel, weekdayName, weekdayOf } from '../format'
+import { addDays, changeOf, dayLabel, formatNumber, hourLabel, monthKeyLabel, weekdayName, yearMatters } from '../format'
 import { useResource } from '../hook/useResource'
 import { DataTable, Loaded, Stat, TableToggle } from './ui'
 
@@ -97,8 +97,8 @@ function Forecast({ data }: { data: ForecastData }) {
       <Card title={t('analytics.forecast.chartTitle')} note={todayPoint ? t('analytics.forecast.chartNoteToday', { value: number(todayPoint.value) }) : t('analytics.forecast.chartNote')}>
         <LineChart
           label={t('analytics.forecast.chartTitle')}
-          labels={days.map(day => dayLabel(day, language, true))}
-          tick={index => (weekdayOf(days[index]) === 0 ? dayLabel(days[index], language) : null)}
+          labels={days.map(day => dayLabel(day, language, true, yearMatters(days[0], days[days.length - 1])))}
+          days={days}
           series={[
             { key: 'actual', name: t('analytics.forecast.actual'), color: 'var(--an-s1)', values: actual },
             { key: 'expected', name: t('analytics.forecast.expected'), color: 'var(--an-s1)', values: expected, dashed: true },

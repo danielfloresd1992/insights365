@@ -11,6 +11,7 @@ import {
   OPERATIONAL_HOURS,
   changeOf,
   dayLabel,
+  rangeParts,
   formatChange,
   formatNumber,
   formatPercent,
@@ -21,6 +22,7 @@ import {
   operationalToday,
   weekdayName,
   weekdayOf,
+  yearMatters,
   type Change,
 } from '../format'
 import type { Resource } from '../hook/useResource'
@@ -107,6 +109,33 @@ export function DesignSwitch({ before, onChange }: { before: boolean; onChange: 
   )
 }
 
+// Volume = «las rotaciones que cuenta el resumen»: las del resumen de los informes diarios si la API las trae; si no
+// (una API anterior, o no pudo leerlos), las de Mesas. `daily` va alineado con data.daily (null = día sin informe);
+// `reports`, cuántos informes hubo cada día (null con Mesas). Los porcentajes, las horas, los tiempos y los toques
+// siguen saliendo de las rotaciones de Mesas.
+type Volume = {
+  daily: (number | null)[]
+  reports: number[] | null
+  rotations: number
+  activeDays: number
+  perActiveDay: number | null
+  peakDay: { day: string; rotations: number } | null
+  previous: number
+}
+
+const volumeOf = (data: AnalyticsData): Volume =>
+  data.reports
+    ? { ...data.reports, previous: data.reports.previous.rotations }
+    : {
+        daily: data.daily.map(item => item.rotations),
+        reports: null,
+        rotations: data.totals.rotations,
+        activeDays: data.totals.activeDays,
+        perActiveDay: data.totals.perActiveDay,
+        peakDay: data.peak.day,
+        previous: data.previous.rotations,
+      }
+
 function Reading({ data, single }: { data: AnalyticsData; single: boolean }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
@@ -115,9 +144,13 @@ function Reading({ data, single }: { data: AnalyticsData; single: boolean }) {
   // inline = «un nombre de día dentro de una frase»: en español, en minúscula
   const inline = (name: string) => (language.startsWith('es') ? name.toLocaleLowerCase('es') : name)
   const { totals, previous, peak } = data
+  const volume = volumeOf(data)
+  // dayOf = «un día suelto del rango», con el año si el rango cruza de año o no es el de hoy (yearMatters)
+  const yearly = yearMatters(data.from, data.to)
+  const dayOf = (day: string, weekday = false) => dayLabel(day, language, weekday, yearly)
 
-  if (totals.rotations === 0 && totals.takeOut === 0) {
-    return <Notice>{t('analytics.empty', { from: dayLabel(data.from, language), to: dayLabel(data.to, language) })}</Notice>
+  if (volume.rotations === 0 && totals.rotations === 0 && totals.takeOut === 0) {
+    return <Notice>{t('analytics.empty', rangeParts(data.from, data.to, language))}</Notice>
   }
 
   // ── Lo que pasó ──
@@ -125,29 +158,30 @@ function Reading({ data, single }: { data: AnalyticsData; single: boolean }) {
   const previousDelay = previous.rotations ? (previous.delayed / previous.rotations) * 100 : null
   const touchChange = changeOf(totals.firstTouchRate, previousRate, true)
   const delayChange = changeOf(totals.delayRate, previousDelay, true)
-  const volumeChange = changeOf(totals.rotations, previous.rotations)
-  const noBase = previous.rotations === 0 || totals.rotations / previous.rotations >= NO_BASE_RATIO
-  const previousSpan = { from: dayLabel(previous.from, language), to: dayLabel(previous.to, language) }
+  const volumeChange = changeOf(volume.rotations, volume.previous)
+  const noBase = volume.previous === 0 || volume.rotations / volume.previous >= NO_BASE_RATIO
+  const previousSpan = rangeParts(previous.from, previous.to, language)
   const bold = { b: <strong className='font-bold text-portal-ink' /> }
 
   // ── Volumen: los días vacíos del principio se apartan; hoy, si está en el rango, va señalado (todavía no acaba) ──
-  const firstIndex = data.daily.findIndex(item => item.rotations > 0 || item.takeOut > 0)
+  const firstIndex = data.daily.findIndex((item, index) => (volume.daily[index] ?? 0) > 0 || item.takeOut > 0)
   const skip = firstIndex >= SKIP_EMPTY_DAYS ? firstIndex : 0
   const shown = data.daily.slice(skip)
-  const rotations = shown.map(item => item.rotations)
+  const rotations = volume.daily.slice(skip)
   // Hoy (si está en el rango, es el último) aún no termina: no entra en la media ni en los promedios de la semana
   const today = operationalToday()
   const todayIndex = shown.findIndex(item => item.day === today)
   const closed = todayIndex >= 0 ? rotations.slice(0, todayIndex) : rotations
   const average = closed.length >= 10 ? [...movingAverage(closed), ...(todayIndex >= 0 ? [null] : [])] : null
   const averageValues = (average ?? []).filter((value): value is number => value !== null)
-  const bestIndex = peak.day ? shown.findIndex(item => item.day === peak.day?.day) : -1
-  const activeDays = shown.filter(item => item.rotations > 0 && item.day !== today)
+  const best = volume.peakDay
+  const bestIndex = best ? shown.findIndex(item => item.day === best.day) : -1
+  const activeDays = shown.flatMap((item, index) => ((rotations[index] ?? 0) > 0 && item.day !== today ? [{ day: item.day, rotations: rotations[index] ?? 0 }] : []))
   const weekend = activeDays.filter(item => weekdayOf(item.day) >= 5)
   const workdays = activeDays.filter(item => weekdayOf(item.day) < 5)
   const meanOf = (list: { rotations: number }[]) => list.reduce((sum, item) => sum + item.rotations, 0) / list.length
   const volumeNote = [
-    peak.day ? t('analytics.reading.volumeBest', { day: dayLabel(peak.day.day, language, true), count: peak.day.rotations, value: number(peak.day.rotations) }) : null,
+    best ? t('analytics.reading.volumeBest', { day: dayOf(best.day, true), count: best.rotations, value: number(best.rotations) }) : null,
     weekend.length && workdays.length ? t('analytics.reading.volumeWeek', { weekend: number(meanOf(weekend)), workdays: number(meanOf(workdays)) }) : null,
     averageValues.length >= 2 ? t('analytics.reading.volumeTrend', { from: number(averageValues[0]), to: number(averageValues[averageValues.length - 1]) }) : null,
   ].filter(Boolean).join(' ')
@@ -188,10 +222,10 @@ function Reading({ data, single }: { data: AnalyticsData; single: boolean }) {
       <section aria-label={t('analytics.overview.kpis')} className='flex flex-wrap gap-8 rounded-[28px] bg-portal-surface p-6 ring-1 ring-inset ring-portal-line sm:p-9'>
         <div className='flex min-w-0 flex-[999_1_520px] flex-col gap-4'>
           <p className='m-0 text-xs font-semibold uppercase tracking-[0.08em] text-[#177406] dark:text-[#29c50c]'>
-            {t('analytics.reading.happened', { from: dayLabel(data.from, language), to: dayLabel(data.to, language) })}
+            {t('analytics.reading.happened', rangeParts(data.from, data.to, language))}
           </p>
           <p className='m-0 text-[clamp(1.45rem,2.5vw,2.1rem)] font-medium leading-[1.24] tracking-[-0.02em] text-portal-ink text-pretty'>
-            <Trans i18nKey='analytics.reading.lead' count={totals.activeDays} values={{ rotations: number(totals.rotations), perDay: number(totals.perActiveDay ?? 0) }} components={bold} />
+            <Trans i18nKey='analytics.reading.lead' count={volume.activeDays} values={{ rotations: number(volume.rotations), perDay: number(volume.perActiveDay ?? 0) }} components={bold} />
             {totals.takeOut > 0 && <> {t('analytics.reading.leadTakeOut', { count: totals.takeOut, value: number(totals.takeOut) })}</>}
             {peak.hour !== null && peak.weekday !== null && (
               <> <Trans i18nKey='analytics.reading.leadPeak' values={{ hour: hourRange(peak.hour), weekday: inline(weekdayName(peak.weekday, language)) }} components={bold} /></>
@@ -201,9 +235,9 @@ function Reading({ data, single }: { data: AnalyticsData; single: boolean }) {
             )}
           </p>
           <p className='m-0 max-w-[660px] text-[14.5px] leading-relaxed text-portal-muted text-pretty'>
-            {skip > 0 && <>{t('analytics.reading.firstRecord', { day: dayLabel(shown[0].day, language) })} </>}
+            {skip > 0 && <>{t('analytics.reading.firstRecord', { day: dayOf(shown[0].day) })} </>}
             {noBase
-              ? t('analytics.reading.noBase', { ...previousSpan, count: previous.rotations, value: number(previous.rotations) })
+              ? t('analytics.reading.noBase', { ...previousSpan, count: volume.previous, value: number(volume.previous) })
               : volumeChange && t(`analytics.reading.vsPrevious.${volumeChange.direction}`, { ...previousSpan, value: formatPercent(Math.abs(volumeChange.value), language) })}
           </p>
         </div>
@@ -213,8 +247,8 @@ function Reading({ data, single }: { data: AnalyticsData; single: boolean }) {
           <Figure label={t('analytics.overview.peakHour')} value={peak.hour === null ? '—' : hourRange(peak.hour)} small sub={peak.weekday === null ? undefined : t('analytics.overview.peakWeekday', { weekday: weekdayName(peak.weekday, language) })} />
           <Figure
             label={t('analytics.overview.bestDay')}
-            value={peak.day ? number(peak.day.rotations) : '—'}
-            sub={peak.day ? (totals.perActiveDay ? t('analytics.reading.aboveAverage', { day: dayLabel(peak.day.day, language, true), value: formatPercent((peak.day.rotations / totals.perActiveDay - 1) * 100, language) }) : dayLabel(peak.day.day, language, true)) : undefined}
+            value={best ? number(best.rotations) : '—'}
+            sub={best ? (volume.perActiveDay ? t('analytics.reading.aboveAverage', { day: dayOf(best.day, true), value: formatPercent((best.rotations / volume.perActiveDay - 1) * 100, language) }) : dayOf(best.day, true)) : undefined}
           />
         </dl>
       </section>
@@ -228,19 +262,19 @@ function Reading({ data, single }: { data: AnalyticsData; single: boolean }) {
                 className='hidden w-[88px] flex-none items-end rounded-xl p-2.5 text-[11.5px] leading-snug text-portal-muted ring-1 ring-inset ring-portal-line sm:flex'
                 style={{ height: CHART_HEIGHT - PLOT_PAD.top - PLOT_PAD.bottom, marginBottom: PLOT_PAD.bottom, background: 'repeating-linear-gradient(135deg, var(--color-portal-surface) 0 6px, var(--color-portal-soft) 6px 8px)' }}
               >
-                {t('analytics.reading.noRecord', { from: dayLabel(data.daily[0].day, language), to: dayLabel(data.daily[skip - 1].day, language) })}
+                {t('analytics.reading.noRecord', rangeParts(data.daily[0].day, data.daily[skip - 1].day, language))}
               </div>
             )}
             <div className='min-w-0 flex-1'>
               <LineChart
                 label={t('analytics.overview.dailyTitle')}
-                labels={shown.map(item => dayLabel(item.day, language, true))}
-                tick={shown.length <= 14 ? index => dayLabel(shown[index].day, language) : undefined}
+                labels={shown.map(item => dayOf(item.day, true))}
+                days={shown.map(item => item.day)}
                 series={[
                   { key: 'rotations', name: t('analytics.overview.rotations'), color: 'var(--an-s1)', values: rotations },
                   ...(average ? [{ key: 'average', name: t('analytics.overview.movingAverage'), color: 'var(--an-s2)', values: average }] : []),
                 ]}
-                highlight={bestIndex >= 0 && peak.day ? { index: bestIndex, label: t('analytics.reading.bestMark', { day: dayLabel(peak.day.day, language, true), value: number(peak.day.rotations) }) } : undefined}
+                highlight={bestIndex >= 0 && best ? { index: bestIndex, label: t('analytics.reading.bestMark', { day: dayOf(best.day, true), value: number(best.rotations) }) } : undefined}
                 marker={todayIndex >= 0 ? { index: todayIndex, label: t('analytics.reading.today') } : undefined}
                 format={value => formatNumber(value, language, 1)}
                 axisFormat={number}
@@ -248,12 +282,36 @@ function Reading({ data, single }: { data: AnalyticsData; single: boolean }) {
               />
             </div>
           </div>
-          <TableToggle onExport={() => downloadCsv('rotaciones-por-dia', [t('analytics.table.day'), t('analytics.overview.rotations'), t('analytics.overview.takeOut')], data.daily.map(item => [item.day, item.rotations, item.takeOut]))}>
+          {data.reports !== undefined && (
+            <p className='m-0 text-[12.5px] leading-relaxed text-portal-muted'>{t(data.reports ? 'analytics.reading.volumeSource' : 'analytics.reading.volumeSourceFailed')}</p>
+          )}
+          <TableToggle
+            onExport={() =>
+              downloadCsv(
+                'rotaciones-por-dia',
+                [t('analytics.table.day'), t('analytics.overview.rotations'), ...(volume.reports ? [t('analytics.reading.reportsColumn')] : []), t('analytics.overview.takeOut')],
+                data.daily.map((item, index) => [item.day, volume.daily[index] ?? '', ...(volume.reports ? [volume.reports[index]] : []), item.takeOut]),
+              )
+            }
+          >
             <DataTable
               caption={t('analytics.overview.dailyTitle')}
               maxHeight={320}
-              columns={[{ key: 'day', label: t('analytics.table.day') }, { key: 'rotations', label: t('analytics.overview.rotations'), numeric: true }, { key: 'takeOut', label: t('analytics.overview.takeOut'), numeric: true }]}
-              rows={data.daily.map(item => ({ key: item.day, cells: { day: dayLabel(item.day, language, true), rotations: number(item.rotations), takeOut: number(item.takeOut) }, sort: { day: item.day, rotations: item.rotations, takeOut: item.takeOut } }))}
+              columns={[
+                { key: 'day', label: t('analytics.table.day') },
+                { key: 'rotations', label: t('analytics.overview.rotations'), numeric: true },
+                ...(volume.reports ? [{ key: 'reports', label: t('analytics.reading.reportsColumn'), numeric: true }] : []),
+                { key: 'takeOut', label: t('analytics.overview.takeOut'), numeric: true },
+              ]}
+              rows={data.daily.map((item, index) => {
+                const count = volume.daily[index]
+                const reports = volume.reports?.[index] ?? 0
+                return {
+                  key: item.day,
+                  cells: { day: dayOf(item.day, true), rotations: count === null ? '—' : number(count), reports: number(reports), takeOut: number(item.takeOut) },
+                  sort: { day: item.day, rotations: count ?? -1, reports, takeOut: item.takeOut },
+                }
+              })}
             />
           </TableToggle>
         </Panel>

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FullEstablishment } from '@/ajax/establishments.ajax'
 import { TRIGGER } from '@/routes/weeklyReport/assets/parts'
-import { dayLabel, daysBetween } from '../format'
+import { daysBetween, rangeParts } from '../format'
 import { MAX_RANGE_DAYS, RANGE_PRESETS, presetOf, presetRange, validRange, type RangePreset } from '../filters'
 
 /*  LA BARRA DE FILTROS DE LA ANALÍTICA: una sola, arriba de todo, y todas las gráficas responden a ella.
@@ -203,7 +203,8 @@ export function RangeFilter({ from, to, today, onChange }: RangeFilterProps) {
   const { t, i18n } = useTranslation()
   const preset = presetOf(from, to, today)
   const label = (value: RangePreset) => t(`analytics.filters.preset.${value}`)
-  const span = `${dayLabel(from, i18n.language)} – ${dayLabel(to, i18n.language)}${from.slice(0, 4) !== to.slice(0, 4) || to.slice(0, 4) !== today.slice(0, 4) ? ` ${to.slice(0, 4)}` : ''}`
+  const ends = rangeParts(from, to, i18n.language)
+  const span = `${ends.from} – ${ends.to}`
   const value = preset === 'custom' ? span : `${label(preset)} · ${span}`
 
   return (

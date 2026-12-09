@@ -23,7 +23,7 @@ import LineChart from '../charts/LineChart'
 import RankBars from '../charts/RankBars'
 import { OTHER_COLOR, heatColor, heatInk, heatStep, seriesColor } from '../charts/palette'
 import { downloadCsv } from '../csv'
-import { OPERATIONAL_HOURS, dayLabel, formatNumber, formatPercent, formatSeconds, hourLabel, hourRange, monthKeyLabel, weekdayName } from '../format'
+import { OPERATIONAL_HOURS, dayLabel, formatNumber, formatPercent, formatSeconds, hourLabel, hourRange, monthKeyLabel, rangeParts, weekdayName } from '../format'
 import { useResource } from '../hook/useResource'
 import { DataTable, Loaded, Stat, type Row } from './ui'
 
@@ -470,7 +470,7 @@ function Result({ data }: { data: QueryResult }) {
   const note = [
     t('analytics.query.by', { what: t(`analytics.query.dimension.${data.groupBy}`).toLocaleLowerCase() }),
     data.splitBy ? t('analytics.query.splitBy', { what: t(`analytics.query.dimension.${data.splitBy}`).toLocaleLowerCase() }) : null,
-    t('analytics.query.range', { from: dayLabel(data.from, language), to: dayLabel(data.to, language) }),
+    t('analytics.query.range', rangeParts(data.from, data.to, language)),
   ].filter(Boolean).join(' · ')
 
   // La tabla: sin partir, clave · valor · sobre cuántos; partida, una columna por serie
