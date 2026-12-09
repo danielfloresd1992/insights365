@@ -2,12 +2,13 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { softSpotTexture } from './salaKit'
 import { contactShadow, piece, type SalaMaterials, type makeFurnitureKit } from './salaFurniture'
+import type { ScenePalette } from './salaLooks'
 import { PLANK_METERS, paintingTexture, plankTexture, plasterTexture, rugTexture, tileTexture, wainscotTexture, windowViewTexture } from './salaTextures'
 
 /*  EL LOCAL: SUELO, PAREDES Y LO QUE VA FIJO EN ELLAS (salaVigilada/)
  *
  *  Un restaurante de 12 × 8 m visto en corte, sin techo ni las paredes de delante: tarima de roble, paredes de yeso
- *  marfil con zócalo verde, la cocina detrás del pase (con sus lámparas de calor), dos ventanas a la calle, la barra
+ *  con zócalo de madera, la cocina detrás del pase (con sus lámparas de calor), dos ventanas a la calle, la barra
  *  con su trasbarra de botellas y espejo, los bancos corridos de cuero con sus cuadros y apliques, la puerta de la
  *  cava, la cámara de seguridad, el atril del host y la alfombra del centro.
  *  Lo fijo va a `fixed` (se funde después); lo que se mueve o brilla se devuelve para animarlo.
@@ -29,22 +30,25 @@ export const BAR = { from: 2.7, to: 5.9, z: -2.5 }
 
 type Furniture = ReturnType<typeof makeFurnitureKit>
 
-/** Arma el local. Devuelve lo que se anima: la puerta de la cava, la cámara y su piloto, y dónde salen vapor y frío. */
-export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: SalaMaterials, furniture: Furniture) {
+/** Arma el local con los colores de `palette`. Devuelve lo que se anima: la puerta de la cava, la cámara y su piloto, y dónde salen vapor y frío. */
+export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: SalaMaterials, furniture: Furniture, palette: ScenePalette) {
+  const { walls, kitchen, details } = palette
+  // lamps = «cuánto lucen las lámparas», para las luces de la barra, los apliques y el pase
+  const lamps = palette.light.lamps
   const standard = (parameters: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(parameters)
   const box = (width: number, height: number, depth: number, material: THREE.Material, x: number, y: number, z: number) =>
     piece(new THREE.BoxGeometry(width, height, depth), material, x, y, z)
   // plaster, wainscot = «el yeso y el zócalo de una pared de `length` metros», con la textura a escala
-  const plaster = (length: number, height: number) => standard({ map: plasterTexture([length / 2, height / 2]), roughness: 0.95 })
-  const wainscot = (length: number) => standard({ map: wainscotTexture([length, 1]), roughness: 0.5 })
-  const trim = standard({ color: '#efe4c9', roughness: 0.45 })
-  const cap = standard({ color: '#4a4236', roughness: 0.85 })
+  const plaster = (length: number, height: number) => standard({ map: plasterTexture([length / 2, height / 2], walls.plaster, walls.plasterShade), roughness: 0.95 })
+  const wainscot = (length: number) => standard({ map: wainscotTexture([length, 1], walls.wainscot, walls.seam), roughness: 0.5 })
+  const trim = standard({ color: walls.trim, roughness: 0.45 })
+  const cap = standard({ color: walls.cap, roughness: 0.85 })
 
   /* El suelo: una losa con su canto de hormigón y la tarima encima */
   const slabWidth = ROOM.right - ROOM.left + 0.3
   const slabDepth = ROOM.front - ROOM.back + 0.3
-  const concrete = standard({ color: '#cbbd9f', roughness: 0.92 })
-  const planks = standard({ map: plankTexture([slabWidth / PLANK_METERS, slabDepth / PLANK_METERS]), roughness: 0.48 })
+  const concrete = standard({ color: walls.concrete, roughness: 0.92 })
+  const planks = standard({ map: plankTexture([slabWidth / PLANK_METERS, slabDepth / PLANK_METERS], palette.floor), roughness: 0.48 })
   const slab = new THREE.Mesh(new THREE.BoxGeometry(slabWidth, 0.3, slabDepth), [concrete, concrete, planks, concrete, concrete, concrete])
   slab.position.set((ROOM.left + ROOM.right) / 2 - 0.1, -0.15, (ROOM.back + ROOM.front) / 2 - 0.1)
   slab.receiveShadow = true
@@ -81,10 +85,10 @@ export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: 
   const passWidth = PASS.to - PASS.from
   const kitchenDepth = 1.5
   const kitchenZ = ROOM.back - WALL_THICK - kitchenDepth / 2
-  fixed.add(box(passWidth + 0.3, 0.3, kitchenDepth, standard({ color: '#8d8a84', roughness: 0.7 }), passMiddle, -0.15, kitchenZ))
-  fixed.add(box(passWidth + 0.3, WALL_HEIGHT, 0.12, standard({ map: tileTexture([passWidth * 2, 4]), roughness: 0.2 }), passMiddle, WALL_HEIGHT / 2, kitchenZ - kitchenDepth / 2))
+  fixed.add(box(passWidth + 0.3, 0.3, kitchenDepth, standard({ color: kitchen.floor, roughness: 0.7 }), passMiddle, -0.15, kitchenZ))
+  fixed.add(box(passWidth + 0.3, WALL_HEIGHT, 0.12, standard({ map: tileTexture([passWidth * 2, 4], kitchen.tile, kitchen.grout), roughness: 0.2 }), passMiddle, WALL_HEIGHT / 2, kitchenZ - kitchenDepth / 2))
   // Solo la pared izquierda de la cocina: la derecha daría su cara de fuera a la cámara y taparía al cocinero
-  fixed.add(box(0.12, WALL_HEIGHT, kitchenDepth, standard({ color: '#e9e6de', roughness: 0.4 }), PASS.from - 0.1, WALL_HEIGHT / 2, kitchenZ))
+  fixed.add(box(0.12, WALL_HEIGHT, kitchenDepth, standard({ color: kitchen.wall, roughness: 0.4 }), PASS.from - 0.1, WALL_HEIGHT / 2, kitchenZ))
   fixed.add(box(0.13, 0.02, kitchenDepth, cap, PASS.from - 0.1, WALL_HEIGHT + 0.01, kitchenZ))
   fixed.add(box(passWidth + 0.3, 0.02, 0.13, cap, passMiddle, WALL_HEIGHT + 0.01, kitchenZ - kitchenDepth / 2))
   fixed.add(box(passWidth - 0.2, 0.9, 0.6, materials.steel, passMiddle, 0.45, kitchenZ - 0.4))
@@ -104,7 +108,7 @@ export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: 
   }
   // Las lámparas de calor colgadas del dintel, con su luz naranja
   const heatGlow = new THREE.SpriteMaterial({ map: softSpotTexture('#ff9a4a', 0.55), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })
-  const hood = standard({ color: '#d4d7da', metalness: 1, roughness: 0.3, side: THREE.DoubleSide })
+  const hood = standard({ color: palette.metals.steel, metalness: 1, roughness: 0.3, side: THREE.DoubleSide })
   for (let index = 0; index < 3; index += 1) {
     const x = PASS.from + 0.5 + index * ((passWidth - 1) / 2)
     fixed.add(piece(new THREE.CylinderGeometry(0.008, 0.008, 0.32, 6), materials.iron, x, PASS.top - 0.16, ROOM.back - 0.05))
@@ -115,12 +119,12 @@ export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: 
     glow.scale.setScalar(0.42)
     scene.add(glow)
   }
-  const heat = new THREE.PointLight('#ff9a52', 3.2, 4, 2)
+  const heat = new THREE.PointLight('#ff9a52', 3.2 * lamps, 4, 2)
   heat.position.set(passMiddle, PASS.top - 0.6, ROOM.back + 0.2)
   scene.add(heat)
 
   /* Dos ventanas a la calle en la pared del fondo: marco de hierro, cruceta, alféizar y la calle a contraluz */
-  const view = (seed: number) => new THREE.MeshBasicMaterial({ map: windowViewTexture(seed), toneMapped: false })
+  const view = (seed: number) => new THREE.MeshBasicMaterial({ map: windowViewTexture(seed, palette.window), toneMapped: false })
   for (const [middle, seed] of [[-1.4, 3], [0.6, 5]]) {
     const width = 1.2
     const bottom = 1.08
@@ -135,10 +139,10 @@ export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: 
     fixed.add(box(width + 0.24, 0.04, 0.16, trim, middle, bottom - 0.04, ROOM.back + 0.08))
   }
 
-  /* La barra: frente de tablas verdes, sobre de mármol, barra de latón para los pies, y la trasbarra en la pared */
+  /* La barra: frente de tablas como el zócalo, sobre de mármol, barra de latón para los pies, y la trasbarra en la pared */
   const barLength = BAR.to - BAR.from
   const barMiddle = (BAR.from + BAR.to) / 2
-  fixed.add(box(barLength, 1.05, 0.5, standard({ map: wainscotTexture([barLength * 1.2, 1]), roughness: 0.5 }), barMiddle, 0.525, BAR.z))
+  fixed.add(box(barLength, 1.05, 0.5, standard({ map: wainscotTexture([barLength * 1.2, 1], walls.wainscot, walls.seam), roughness: 0.5 }), barMiddle, 0.525, BAR.z))
   fixed.add(piece(new RoundedBoxGeometry(barLength + 0.15, 0.05, 0.7, 2, 0.018), materials.marble, barMiddle, 1.075, BAR.z + 0.08))
   fixed.add(piece(new THREE.CylinderGeometry(0.02, 0.02, barLength, 12).rotateZ(Math.PI / 2), materials.brass, barMiddle, 0.2, BAR.z + 0.36))
   for (const x of [BAR.from + 0.2, barMiddle, BAR.to - 0.2]) fixed.add(box(0.025, 0.025, 0.12, materials.brass, x, 0.2, BAR.z + 0.3))
@@ -147,7 +151,7 @@ export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: 
   // La trasbarra: mueble bajo de nogal con mármol, espejo, dos estantes de botellas y una tira de luz bajo cada uno
   fixed.add(box(barLength - 0.2, 0.9, 0.45, materials.walnut, barMiddle, 0.45, ROOM.back + 0.25))
   fixed.add(box(barLength - 0.15, 0.04, 0.5, materials.marble, barMiddle, 0.92, ROOM.back + 0.25))
-  fixed.add(box(barLength - 0.2, 1.0, 0.02, standard({ color: '#d9dfe0', metalness: 1, roughness: 0.04 }), barMiddle, 1.72, ROOM.back + 0.012))
+  fixed.add(box(barLength - 0.2, 1.0, 0.02, standard({ color: details.mirror, metalness: 1, roughness: 0.04 }), barMiddle, 1.72, ROOM.back + 0.012))
   const strip = new THREE.MeshBasicMaterial({ color: '#ffd59a', toneMapped: false })
   for (const y of [1.5, 1.95]) {
     fixed.add(box(barLength - 0.2, 0.035, 0.26, materials.walnut, barMiddle, y, ROOM.back + 0.14))
@@ -159,7 +163,7 @@ export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: 
   const pendantGlow = new THREE.SpriteMaterial({ map: softSpotTexture('#ffc778', 0.85), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })
   for (const x of [3.35, 4.3, 5.25]) {
     fixed.add(piece(new THREE.CylinderGeometry(0.006, 0.006, 0.6, 6), materials.iron, x, WALL_HEIGHT - 0.3, BAR.z + 0.05))
-    const shade = piece(new THREE.CylinderGeometry(0.05, 0.19, 0.2, 28, 1, true), new THREE.MeshStandardMaterial({ color: '#c9a25a', metalness: 1, roughness: 0.3, side: THREE.DoubleSide }), x, WALL_HEIGHT - 0.7, BAR.z + 0.05)
+    const shade = piece(new THREE.CylinderGeometry(0.05, 0.19, 0.2, 28, 1, true), new THREE.MeshStandardMaterial({ color: palette.metals.brass, metalness: 1, roughness: 0.3, side: THREE.DoubleSide }), x, WALL_HEIGHT - 0.7, BAR.z + 0.05)
     fixed.add(shade)
     fixed.add(piece(new THREE.SphereGeometry(0.055, 16, 12), materials.bulb, x, WALL_HEIGHT - 0.79, BAR.z + 0.05))
     const glow = new THREE.Sprite(pendantGlow)
@@ -167,7 +171,7 @@ export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: 
     glow.scale.setScalar(0.85)
     scene.add(glow)
   }
-  const barLight = new THREE.PointLight('#ffcf91', 5.5, 6, 2)
+  const barLight = new THREE.PointLight('#ffcf91', 5.5 * lamps, 6, 2)
   barLight.position.set(barMiddle, WALL_HEIGHT - 0.9, BAR.z + 0.2)
   scene.add(barLight)
 
@@ -186,7 +190,7 @@ export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: 
     }
     fixed.add(contactShadow(materials, ROOM.left + 0.55, middle, 1.4, 2.6))
     // El cuadro sobre la mesa
-    const art = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.7), new THREE.MeshStandardMaterial({ map: paintingTexture(31 + index * 6), roughness: 0.7 }))
+    const art = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.7), new THREE.MeshStandardMaterial({ map: paintingTexture(31 + index * 6, palette.paintings), roughness: 0.7 }))
     art.rotation.y = Math.PI / 2
     art.position.set(ROOM.left + 0.04, 1.78, middle)
     fixed.add(art)
@@ -202,12 +206,12 @@ export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: 
     glow.scale.setScalar(0.34)
     scene.add(glow)
   }
-  const boothLight = new THREE.PointLight('#ffd29a', 2.2, 4, 2)
+  const boothLight = new THREE.PointLight('#ffd29a', 2.2 * lamps, 4, 2)
   boothLight.position.set(ROOM.left + 0.5, 1.95, -0.7)
   scene.add(boothLight)
 
   /* La puerta de la cava, en la pared izquierda: marco de acero, el frío oscuro de dentro y la hoja entreabierta */
-  const cavaInside = new THREE.Mesh(new THREE.PlaneGeometry(CAVA.width, CAVA.height), new THREE.MeshBasicMaterial({ color: '#27333a' }))
+  const cavaInside = new THREE.Mesh(new THREE.PlaneGeometry(CAVA.width, CAVA.height), new THREE.MeshBasicMaterial({ color: details.cava }))
   cavaInside.rotation.y = Math.PI / 2
   cavaInside.position.set(ROOM.left + 0.02, CAVA.height / 2, CAVA.z)
   fixed.add(cavaInside)
@@ -226,7 +230,7 @@ export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: 
   const cctv = new THREE.Group()
   cctv.position.set(ROOM.left + 0.16, 2.42, CAVA.z - 0.95)
   cctv.add(piece(new THREE.BoxGeometry(0.16, 0.04, 0.04), materials.iron, -0.06, 0, 0))
-  const housing = piece(new RoundedBoxGeometry(0.28, 0.1, 0.11, 3, 0.03), new THREE.MeshStandardMaterial({ color: '#3a3631', metalness: 0.3, roughness: 0.4 }), 0.1, -0.03, 0)
+  const housing = piece(new RoundedBoxGeometry(0.28, 0.1, 0.11, 3, 0.03), new THREE.MeshStandardMaterial({ color: details.camera, metalness: 0.3, roughness: 0.4 }), 0.1, -0.03, 0)
   housing.rotation.z = -0.35
   cctv.add(housing)
   const lens = piece(new THREE.CylinderGeometry(0.035, 0.04, 0.025, 20).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#101214', metalness: 0.4, roughness: 0.08 }), 0.24, -0.08, 0)
@@ -244,17 +248,17 @@ export function buildRoom(scene: THREE.Scene, fixed: THREE.Object3D, materials: 
   const tablet = piece(new RoundedBoxGeometry(0.26, 0.012, 0.19, 2, 0.005), materials.iron, host.x, 1.13, host.z - 0.04)
   tablet.rotation.x = 0.25
   fixed.add(tablet)
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.23, 0.16), new THREE.MeshBasicMaterial({ color: '#cfe9c4', toneMapped: false }))
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.23, 0.16), new THREE.MeshBasicMaterial({ color: details.screen, toneMapped: false }))
   screen.rotation.x = -Math.PI / 2 + 0.25
   screen.position.set(host.x, 1.138, host.z - 0.04)
   fixed.add(screen)
   fixed.add(contactShadow(materials, host.x, host.z, 1.1))
-  const mat = piece(new RoundedBoxGeometry(1.5, 0.018, 0.95, 1, 0.008), standard({ color: '#a67c4e', roughness: 1 }), 5.25, 0.009, 3.45)
+  const mat = piece(new RoundedBoxGeometry(1.5, 0.018, 0.95, 1, 0.008), standard({ color: details.mat, roughness: 1 }), 5.25, 0.009, 3.45)
   mat.castShadow = false
   fixed.add(mat)
 
   /* La alfombra del centro, bajo cuatro mesas */
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 4.3), new THREE.MeshStandardMaterial({ map: rugTexture(), roughness: 1 }))
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 4.3), new THREE.MeshStandardMaterial({ map: rugTexture(palette.rug), roughness: 1 }))
   rug.rotation.x = -Math.PI / 2
   rug.position.set(0.5, 0.006, 0.55)
   rug.receiveShadow = true

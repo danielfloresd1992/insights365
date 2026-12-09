@@ -6,7 +6,8 @@ import { WATCH_GROUPS } from '../rootSections/watchGroups'
 import { bakeStatic, follow, makeFrameClock, nearness, seeded, softSpotTexture, type ReadPosition } from './salaKit'
 import { contactShadow, makeFurnitureKit, makeMaterials, piece } from './salaFurniture'
 import { makeMarker, type Station } from './salaMarkers'
-import { HAIRS, PANTS, SHIRTS, SKINS, armsOnTable, makePeopleKit, walkPose, type Person, type PersonLook } from './salaPeople'
+import type { ScenePalette } from './salaLooks'
+import { armsOnTable, makePeopleKit, walkPose, type Person, type PersonLook } from './salaPeople'
 import { BAR, CAVA, PASS, ROOM, buildRoom } from './salaRoom'
 
 /*  LA SALA VIGILADA, EN 3D (la escena de SalaVigilada)
@@ -44,14 +45,22 @@ const FOCUS_PULL = 0.62
 const CLOSE = 0.5
 const TRAVEL = 0.22
 
-// STAFF, HOST, COOK, BARTENDER = «los uniformes»: personal de sala con delantal lima, el host de verde, cocina de blanco
-const STAFF: PersonLook = { skin: SKINS[1], hair: HAIRS[0], shirt: '#25231f', pants: '#2a2622', apron: '#7bbf2a' }
+/** La escena, con los colores de `palette` (salaLooks). */
+export const createSalaScene = (readPosition: ReadPosition, palette: ScenePalette): SceneFactory => (renderer, width, height) => {
+  const { light, people } = palette
+  // pick = «el color `index` de una lista, dando la vuelta si es corta»
+  const pick = (list: string[], index: number) => list[index % list.length]
+  const SKINS = people.skins
+  const HAIRS = people.hairs
+  const SHIRTS = people.shirts
+  const PANTS = people.pants
+  // STAFF = «el uniforme del personal de sala», con su delantal
+  const STAFF: PersonLook = { skin: pick(SKINS, 1), hair: pick(HAIRS, 0), shoes: people.shoes, ...people.staff }
 
-export const createSalaScene = (readPosition: ReadPosition): SceneFactory => (renderer, width, height) => {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.08
+  renderer.toneMappingExposure = light.exposure
 
   const scene = new THREE.Scene()
   // El ambiente: una sala neutra hecha luz, para que el mármol, el latón y el acero tengan qué reflejar
@@ -61,13 +70,14 @@ export const createSalaScene = (readPosition: ReadPosition): SceneFactory => (re
   roomEnvironment.dispose()
   pmrem.dispose()
   scene.environment = environment.texture
-  scene.environmentIntensity = 0.5
+  scene.environmentIntensity = light.environment
 
   const camera = new THREE.PerspectiveCamera(FOV, width / height, 0.5, 140)
 
-  /* La luz: un cielo cálido suave y un sol de tarde por la derecha que deja sombras largas hacia la izquierda */
-  scene.add(new THREE.HemisphereLight('#fff3df', '#a88f6c', 0.75))
-  const sun = new THREE.DirectionalLight('#fff0da', 2.3)
+  /* La luz: un cielo cálido suave y una luz alta por la derecha que deja sombras largas hacia la izquierda; de noche
+     mandan las lámparas (salaLooks) */
+  scene.add(new THREE.HemisphereLight(light.sky, light.ground, light.ambient))
+  const sun = new THREE.DirectionalLight(light.sun, light.sunIntensity)
   sun.position.set(11, 14, 4)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
@@ -78,10 +88,10 @@ export const createSalaScene = (readPosition: ReadPosition): SceneFactory => (re
   scene.add(sun)
 
   /* El local y sus muebles */
-  const materials = makeMaterials()
+  const materials = makeMaterials(palette)
   const furniture = makeFurnitureKit(materials)
   const fixed = new THREE.Group()
-  const room = buildRoom(scene, fixed, materials, furniture)
+  const room = buildRoom(scene, fixed, materials, furniture, palette)
   const { makePerson } = makePeopleKit()
   const random = seeded(101)
   const guest = (seated = true): Person =>
@@ -91,6 +101,7 @@ export const createSalaScene = (readPosition: ReadPosition): SceneFactory => (re
         hair: HAIRS[Math.floor(random() * HAIRS.length)],
         shirt: SHIRTS[Math.floor(random() * SHIRTS.length)],
         pants: PANTS[Math.floor(random() * PANTS.length)],
+        shoes: people.shoes,
         longHair: random() > 0.55,
       },
       seated,
@@ -156,16 +167,16 @@ export const createSalaScene = (readPosition: ReadPosition): SceneFactory => (re
   const facingTo = (fromX: number, fromZ: number, toX: number, toZ: number) => Math.atan2(toX - fromX, toZ - fromZ)
 
   // El cocinero, detrás del pase
-  const cook = standing({ skin: SKINS[2], hair: HAIRS[2], shirt: '#f6f4ee', pants: '#3b3631', hat: true }, (PASS.from + PASS.to) / 2 + 0.3, ROOM.back - 0.62, 0)
+  const cook = standing({ skin: pick(SKINS, 2), hair: pick(HAIRS, 2), shoes: people.shoes, ...people.cook, hat: true }, (PASS.from + PASS.to) / 2 + 0.3, ROOM.back - 0.62, 0)
   // El barman, detrás de la barra
-  const bartender = standing({ skin: SKINS[0], hair: HAIRS[1], shirt: '#f4efe6', pants: '#24211d', apron: '#5b3b22' }, 4.1, BAR.z - 0.62, 0)
+  const bartender = standing({ skin: pick(SKINS, 0), hair: pick(HAIRS, 1), shoes: people.shoes, ...people.bartender }, 4.1, BAR.z - 0.62, 0)
   // Los dos del personal hablando delante de la barra (Personal)
   const talkerA = standing(STAFF, STATIONS[2].x - 0.36, STATIONS[2].z + 0.05, facingTo(STATIONS[2].x - 0.36, STATIONS[2].z, STATIONS[2].x + 0.36, STATIONS[2].z))
-  const talkerB = standing({ ...STAFF, skin: SKINS[3], hair: HAIRS[3], longHair: true }, STATIONS[2].x + 0.36, STATIONS[2].z - 0.05, facingTo(STATIONS[2].x + 0.36, STATIONS[2].z, STATIONS[2].x - 0.36, STATIONS[2].z))
+  const talkerB = standing({ ...STAFF, skin: pick(SKINS, 3), hair: pick(HAIRS, 3), longHair: true }, STATIONS[2].x + 0.36, STATIONS[2].z - 0.05, facingTo(STATIONS[2].x + 0.36, STATIONS[2].z, STATIONS[2].x - 0.36, STATIONS[2].z))
   // El host mirando su tableta, y dos clientes esperando a que los sienten (Clientes)
-  const host = standing({ skin: SKINS[4], hair: HAIRS[0], shirt: '#2f5039', pants: '#24211d' }, room.host.x, room.host.z - 0.42, 0)
-  const waitingA = standing({ skin: SKINS[3], hair: HAIRS[3], shirt: SHIRTS[3], pants: PANTS[1], longHair: true }, STATIONS[1].x - 0.25, STATIONS[1].z + 0.2, facingTo(STATIONS[1].x, STATIONS[1].z, room.host.x, room.host.z))
-  const waitingB = standing({ skin: SKINS[1], hair: HAIRS[4], shirt: SHIRTS[6], pants: PANTS[0] }, STATIONS[1].x + 0.3, STATIONS[1].z - 0.15, facingTo(STATIONS[1].x + 0.3, STATIONS[1].z, room.host.x, room.host.z))
+  const host = standing({ skin: pick(SKINS, 4), hair: pick(HAIRS, 0), shoes: people.shoes, ...people.host }, room.host.x, room.host.z - 0.42, 0)
+  const waitingA = standing({ skin: pick(SKINS, 3), hair: pick(HAIRS, 3), shirt: pick(SHIRTS, 3), pants: pick(PANTS, 1), shoes: people.shoes, longHair: true }, STATIONS[1].x - 0.25, STATIONS[1].z + 0.2, facingTo(STATIONS[1].x, STATIONS[1].z, room.host.x, room.host.z))
+  const waitingB = standing({ skin: pick(SKINS, 1), hair: pick(HAIRS, 4), shirt: pick(SHIRTS, 6), pants: pick(PANTS, 0), shoes: people.shoes }, STATIONS[1].x + 0.3, STATIONS[1].z - 0.15, facingTo(STATIONS[1].x + 0.3, STATIONS[1].z, room.host.x, room.host.z))
   // El camarero que va y viene del pase a la mesa, con un plato en la mano a la ida
   const waiter = standing(STAFF, 0, 0, 0)
   const tray = piece(furniture.plate, materials.ceramic, 0, -0.3, 0.02)
@@ -210,7 +221,7 @@ export const createSalaScene = (readPosition: ReadPosition): SceneFactory => (re
   })
 
   /* Las marcas de vigilancia de cada familia */
-  const markers = WATCH_GROUPS.map((group, index) => makeMarker(scene, group, STATIONS[index], index))
+  const markers = WATCH_GROUPS.map((group, index) => makeMarker(scene, group, STATIONS[index], index, palette.card))
 
   /* La cámara */
   // focus = «la familia que se está enseñando, siguiendo al scroll sin saltos»

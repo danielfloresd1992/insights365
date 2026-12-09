@@ -2,6 +2,10 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { WatchGroup } from '../rootSections/watchGroups'
 import { drawIcon, TAU } from './salaKit'
+import type { ScenePalette } from './salaLooks'
+
+// CardColors = «los colores de la ficha y del borde del pin» (salaLooks)
+type CardColors = ScenePalette['card']
 
 /*  LAS MARCAS DE VIGILANCIA SOBRE LA SALA (salaVigilada/)
  *
@@ -34,8 +38,8 @@ const LIFT = 0.32
 const TITLE_FONT = '600 46px "IBM Plex Sans", system-ui, sans-serif'
 const META_FONT = '500 30px "IBM Plex Mono", ui-monospace, monospace'
 
-/** El pin de una familia: su color en un círculo con borde blanco y su icono en blanco. */
-function pinTexture(group: WatchGroup) {
+/** El pin de una familia: su color en un círculo con borde y su icono en blanco. */
+function pinTexture(group: WatchGroup, colors: CardColors) {
   const canvas = document.createElement('canvas')
   canvas.width = 160
   canvas.height = 160
@@ -44,7 +48,7 @@ function pinTexture(group: WatchGroup) {
     context.shadowColor = 'rgba(20, 14, 6, 0.35)'
     context.shadowBlur = 10
     context.shadowOffsetY = 3
-    context.fillStyle = '#ffffff'
+    context.fillStyle = colors.ring
     context.beginPath()
     context.arc(80, 78, 64, 0, TAU)
     context.fill()
@@ -63,8 +67,8 @@ function pinTexture(group: WatchGroup) {
   return texture
 }
 
-/** La ficha de la alerta: tarjeta blanca con el icono en su color, la alerta y, debajo, el sitio y el tiempo en vivo. */
-function drawCard(canvas: HTMLCanvasElement, group: WatchGroup, station: Station) {
+/** La ficha de la alerta: tarjeta con el icono en su color, la alerta y, debajo, el sitio y el tiempo en vivo. */
+function drawCard(canvas: HTMLCanvasElement, group: WatchGroup, station: Station, colors: CardColors) {
   const context = canvas.getContext('2d')
   if (!context) return
   const title = group.alerts[station.alert % group.alerts.length]
@@ -79,10 +83,10 @@ function drawCard(canvas: HTMLCanvasElement, group: WatchGroup, station: Station
   canvas.height = height
   context.clearRect(0, 0, width, height)
   // La tarjeta, con su sombra y una franja de su color abajo
-  context.shadowColor = 'rgba(30, 22, 10, 0.28)'
+  context.shadowColor = colors.shadow
   context.shadowBlur = 18
   context.shadowOffsetY = 6
-  context.fillStyle = '#fffdf7'
+  context.fillStyle = colors.paper
   context.beginPath()
   context.roundRect(12, 8, width - 24, height - 28, 26)
   context.fill()
@@ -104,7 +108,7 @@ function drawCard(canvas: HTMLCanvasElement, group: WatchGroup, station: Station
   context.fill()
   drawIcon(context, group, 54, 48, 52, '#ffffff')
   // La alerta y, debajo, el punto rojo de en vivo con el sitio y el tiempo
-  context.fillStyle = '#2f2a1e'
+  context.fillStyle = colors.ink
   context.font = TITLE_FONT
   context.textBaseline = 'middle'
   context.fillText(title, 148, 58)
@@ -112,7 +116,7 @@ function drawCard(canvas: HTMLCanvasElement, group: WatchGroup, station: Station
   context.beginPath()
   context.arc(160, 100, 8, 0, TAU)
   context.fill()
-  context.fillStyle = '#564e40'
+  context.fillStyle = colors.muted
   context.font = META_FONT
   context.fillText(meta, 178, 101)
 }
@@ -136,7 +140,7 @@ function bracketGeometry(half: number) {
 export type Marker = ReturnType<typeof makeMarker>
 
 /** La marca completa de una familia en su sitio. `update` la enciende según lo cerca que esté de tocarle. */
-export function makeMarker(scene: THREE.Scene, group: WatchGroup, station: Station, index: number) {
+export function makeMarker(scene: THREE.Scene, group: WatchGroup, station: Station, index: number, colors: CardColors) {
   const color = new THREE.Color(group.tile.main)
   const flat = (geometry: THREE.BufferGeometry, opacity: number, y: number) => {
     const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })
@@ -158,7 +162,7 @@ export function makeMarker(scene: THREE.Scene, group: WatchGroup, station: Stati
   scene.add(beam)
 
   // El pin, siempre por encima de todo
-  const pinMaterial = new THREE.SpriteMaterial({ map: pinTexture(group), depthTest: false, depthWrite: false, transparent: true })
+  const pinMaterial = new THREE.SpriteMaterial({ map: pinTexture(group, colors), depthTest: false, depthWrite: false, transparent: true })
   const pin = new THREE.Sprite(pinMaterial)
   pin.position.set(station.x, station.pin, station.z)
   pin.renderOrder = 30
@@ -166,7 +170,7 @@ export function makeMarker(scene: THREE.Scene, group: WatchGroup, station: Stati
 
   // La ficha, que solo sale en la familia que toca
   const cardCanvas = document.createElement('canvas')
-  drawCard(cardCanvas, group, station)
+  drawCard(cardCanvas, group, station, colors)
   const cardTexture = new THREE.CanvasTexture(cardCanvas)
   cardTexture.colorSpace = THREE.SRGBColorSpace
   const cardMaterial = new THREE.SpriteMaterial({ map: cardTexture, depthTest: false, depthWrite: false, transparent: true, opacity: 0 })
@@ -178,7 +182,7 @@ export function makeMarker(scene: THREE.Scene, group: WatchGroup, station: Stati
   if (typeof document !== 'undefined' && document.fonts) {
     void Promise.all([document.fonts.load(TITLE_FONT), document.fonts.load(META_FONT)]).then(() => {
       if (cardMaterial.userData.disposed) return
-      drawCard(cardCanvas, group, station)
+      drawCard(cardCanvas, group, station, colors)
       cardAspect = cardCanvas.width / cardCanvas.height
       // El lienzo cambió de tamaño: la textura se estrena entera
       const fresh = new THREE.CanvasTexture(cardCanvas)

@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
  *
  *  Figuras con proporciones de verdad (1,70 m), sin cara, articuladas en cadera, rodilla, hombro y codo para poder
  *  caminar, sentarse, apoyar los brazos en la mesa o gesticular al hablar. Cada una viste lo suyo: los comensales de
- *  calle, el personal de sala con delantal verde lima, el host con chaqueta verde y el cocinero de blanco con gorro.
+ *  calle, el personal de sala con delantal, el host con chaqueta y el cocinero de blanco con gorro (los colores, en salaLooks).
  *  Mirando hacia +z; quien las coloca las gira.
  */
 

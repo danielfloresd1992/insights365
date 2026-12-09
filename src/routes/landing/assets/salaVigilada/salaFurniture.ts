@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { seeded, softSpotTexture } from './salaKit'
+import type { ScenePalette } from './salaLooks'
 import { leatherTexture, marbleTexture, walnutTexture } from './salaTextures'
 
 /*  LOS MATERIALES Y LOS MUEBLES DE LA SALA (salaVigilada/)
@@ -14,30 +15,31 @@ import { leatherTexture, marbleTexture, walnutTexture } from './salaTextures'
 
 export type SalaMaterials = ReturnType<typeof makeMaterials>
 
-/** Los materiales que comparten los muebles de la sala. */
-export function makeMaterials() {
+/** Los materiales que comparten los muebles de la sala, con los colores de salaLooks. */
+export function makeMaterials(palette: ScenePalette) {
   const standard = (parameters: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(parameters)
+  const { details, metals } = palette
   return {
-    walnut: standard({ map: walnutTexture(), roughness: 0.42 }),
-    marble: standard({ map: marbleTexture(), roughness: 0.16 }),
-    leather: standard({ map: leatherTexture(), roughness: 0.46 }),
-    brass: standard({ color: '#c9a25a', metalness: 1, roughness: 0.26 }),
-    steel: standard({ color: '#d4d7da', metalness: 1, roughness: 0.3 }),
-    iron: standard({ color: '#2b2925', metalness: 0.7, roughness: 0.4 }),
-    ceramic: standard({ color: '#fbfaf6', roughness: 0.14 }),
+    walnut: standard({ map: walnutTexture(palette.wood.base, palette.wood.grain), roughness: 0.42 }),
+    marble: standard({ map: marbleTexture(palette.marble.base, palette.marble.veins), roughness: 0.16 }),
+    leather: standard({ map: leatherTexture(palette.leather.base, palette.leather.pores), roughness: 0.46 }),
+    brass: standard({ color: metals.brass, metalness: 1, roughness: 0.26 }),
+    steel: standard({ color: metals.steel, metalness: 1, roughness: 0.3 }),
+    iron: standard({ color: metals.iron, metalness: 0.7, roughness: 0.4 }),
+    ceramic: standard({ color: details.ceramic, roughness: 0.14 }),
     glass: standard({ color: '#eef4f1', roughness: 0.04, transparent: true, opacity: 0.38 }),
-    terracotta: standard({ color: '#b5643c', roughness: 0.85 }),
-    soil: standard({ color: '#3b2a1c', roughness: 1 }),
-    leaf: standard({ color: '#3f7a3a', roughness: 0.65, side: THREE.DoubleSide }),
-    leafLight: standard({ color: '#5f9a48', roughness: 0.65, side: THREE.DoubleSide }),
-    menu: standard({ color: '#2f5039', roughness: 0.6 }),
-    napkin: standard({ color: '#f4efe4', roughness: 0.9 }),
-    foods: ['#c8823d', '#7aa24a', '#f1e2bd', '#a8442b', '#e0b85a'].map(color => standard({ color, roughness: 0.7 })),
-    bottles: ['#8e4f1a', '#3d6a34', '#d6e0da', '#6b2a1c'].map(color => standard({ color, roughness: 0.06, transparent: true, opacity: 0.86 })),
+    terracotta: standard({ color: details.terracotta, roughness: 0.85 }),
+    soil: standard({ color: details.soil, roughness: 1 }),
+    leaf: standard({ color: details.leaves[0], roughness: 0.65, side: THREE.DoubleSide }),
+    leafLight: standard({ color: details.leaves[1], roughness: 0.65, side: THREE.DoubleSide }),
+    menu: standard({ color: details.menu, roughness: 0.6 }),
+    napkin: standard({ color: details.napkin, roughness: 0.9 }),
+    foods: details.foods.map(color => standard({ color, roughness: 0.7 })),
+    bottles: details.bottles.map(color => standard({ color, roughness: 0.06, transparent: true, opacity: 0.86 })),
     // bulb = «el filamento encendido»: sin luz que lo apague, para que se vea brillar
     bulb: new THREE.MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false }),
     // contact = «la sombra de contacto bajo cada mueble y cada persona»
-    contact: new THREE.MeshBasicMaterial({ map: softSpotTexture('#2a1d10', 0.75), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+    contact: new THREE.MeshBasicMaterial({ map: softSpotTexture(details.contact, details.contactStrength), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
   }
 }
 

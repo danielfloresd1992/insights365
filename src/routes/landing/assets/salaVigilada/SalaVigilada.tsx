@@ -3,6 +3,7 @@ import { useThreeScene } from '../../hook/useThreeScene'
 import WatchList from '../rootSections/WatchList'
 import { ICON_PATHS, WATCH_GROUPS } from '../rootSections/watchGroups'
 import { ScrollPosition } from './salaKit'
+import { SALA_LOOK as look } from './salaLooks'
 import { createSalaScene } from './salaScene'
 
 /*  «LO QUE VIGILAMOS» EN LA SALA, EN 3D (la sección que sigue al hero en '/', en escritorio; elegida por el usuario
@@ -13,6 +14,7 @@ import { createSalaScene } from './salaScene'
  *  y sus alertas pasando; a la derecha, el restaurante en 3D (salaScene) con la marca de vigilancia de esa familia
  *  encendida, bajo una capa de monitor: en vivo, la cámara y la hora.
  *  RootSections solo la monta en escritorio y con movimiento; si aun así no hay WebGL, enseña las tarjetas (WatchList).
+ *  Los colores, de la sección y de la sala, son los de la noche que sigue al hero (salaLooks).
  */
 
 // SCREENS = «cuántas pantallas mide la sección»: una para entrar y algo más de media por familia
@@ -22,18 +24,6 @@ const SCREENS = 4.4
 const FEED_PLACES = ['Mesa 4', 'Mesa 9', 'Barra', 'Mesa 12', 'Terraza', 'Mesa 2']
 const FEED_AGO = ['ahora', 'hace 1 min', 'hace 3 min', 'hace 6 min', 'ahora']
 const FEED_STEPS = [0, 1, 2, 3, 0]
-
-// STAGE_STYLE = «el escenario detrás de la sala»: la crema con retícula de puntos del hero
-const STAGE_STYLE: CSSProperties = {
-  backgroundImage: ['radial-gradient(circle at 1px 1px, rgba(47, 42, 30, 0.08) 1px, transparent 1.6px)', 'linear-gradient(160deg, #f8f0da 0%, #eee2c3 100%)'].join(', '),
-  backgroundSize: '22px 22px, 100% 100%',
-  boxShadow: 'inset 0 0 0 1px #e4d8bb, inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 48px 90px -56px rgba(84, 66, 30, 0.45)',
-}
-
-// VIGNETTE = «el oscurecido suave de los bordes, como el de una lente»
-const VIGNETTE: CSSProperties = {
-  background: 'radial-gradient(120% 95% at 50% 45%, transparent 62%, rgba(60, 44, 20, 0.16) 100%)',
-}
 
 /** La hora del monitor, que corre segundo a segundo. Aparte, para que solo se redibuje ella. */
 function LiveClock() {
@@ -49,7 +39,7 @@ export default function SalaVigilada() {
   const sectionRef = useRef<HTMLElement>(null)
   // position = «la familia que toca según el scroll, con decimales»: la escena la pregunta en cada fotograma
   const [position] = useState(() => new ScrollPosition())
-  const factory = useMemo(() => createSalaScene(position.read), [position])
+  const factory = useMemo(() => createSalaScene(position.read, look.scene), [position])
   const { containerRef, failed, ready } = useThreeScene(factory, false)
   // active = «la familia que se enseña a la izquierda»: la más cercana a position
   const [active, setActive] = useState(0)
@@ -98,12 +88,23 @@ export default function SalaVigilada() {
     meta: `${FEED_PLACES[(active + step) % FEED_PLACES.length]} · ${FEED_AGO[row]}`,
   }))
 
+  // Las tintas de la sección, en variables para las clases de abajo
+  const sectionStyle = {
+    ...look.section,
+    height: `${SCREENS * 100}svh`,
+    '--sala-ink': look.vars.ink,
+    '--sala-muted': look.vars.muted,
+    '--sala-kicker': look.vars.kicker,
+    '--sala-focus': look.vars.focus,
+    '--sala-hover': look.vars.hover,
+  } as CSSProperties
+
   return (
-    <section ref={sectionRef} id='que-se-vigila' aria-labelledby='watch-title' className='relative bg-white' style={{ height: `${SCREENS * 100}svh` }}>
+    <section ref={sectionRef} id='que-se-vigila' aria-labelledby='watch-title' className='relative' style={sectionStyle}>
       <div className='sticky top-0 flex h-svh items-center overflow-hidden'>
         <div className='mx-auto grid w-full max-w-[1288px] items-center gap-10 px-6 lg:grid-cols-12'>
           <div className='lg:col-span-5'>
-            <p className='text-sm font-semibold text-[#177406]'>Lo que vigilamos</p>
+            <p className='text-sm font-semibold text-[var(--sala-kicker)]'>Lo que vigilamos</p>
             <h2 id='watch-title' className='sr-only'>
               Lo que se vigila
             </h2>
@@ -118,8 +119,9 @@ export default function SalaVigilada() {
                       type='button'
                       onClick={() => goTo(index)}
                       aria-current={on ? 'step' : undefined}
-                      className={`flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[13px] font-semibold leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f2a1e] ${
-                        on ? 'border-[#ddd3bd] bg-[#fbf8f0] text-[#2f2a1e] shadow-[0_8px_18px_-12px_rgba(47,42,30,0.45)]' : 'border-transparent bg-transparent text-[#564e40] hover:bg-[#f7f2e4]'
+                      style={on ? look.chipOn(entry.tile) : undefined}
+                      className={`flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[13px] font-semibold leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sala-focus)] ${
+                        on ? '' : 'border-transparent bg-transparent text-[var(--sala-muted)] hover:bg-[var(--sala-hover)]'
                       }`}
                     >
                       <span
@@ -140,19 +142,23 @@ export default function SalaVigilada() {
 
             {/* La familia que toca: su nombre, su frase y sus alertas pasando */}
             <div key={group.id} className='watch-stage-detail mt-8'>
-              <p className='font-plex-mono text-xs font-medium tabular-nums text-[#564e40]'>
+              <p className='font-plex-mono text-xs font-medium tabular-nums text-[var(--sala-muted)]'>
                 {String(active + 1).padStart(2, '0')} / {String(WATCH_GROUPS.length).padStart(2, '0')}
               </p>
-              <h3 className='mt-1 text-[clamp(1.8rem,3vw,2.6rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-[#2f2a1e]'>{group.name}</h3>
-              <p className='mt-3 max-w-[30rem] text-[1.02rem] leading-relaxed text-[#564e40]'>{group.examples}</p>
-              <div className='watch-card__feed mt-6 max-w-[26rem]' aria-hidden='true'>
+              <h3 className='mt-1 text-[clamp(1.8rem,3vw,2.6rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-[var(--sala-ink)]'>{group.name}</h3>
+              <p className='mt-3 max-w-[30rem] text-[1.02rem] leading-relaxed text-[var(--sala-muted)]'>{group.examples}</p>
+              <div
+                className='watch-card__feed mt-6 max-w-[26rem]'
+                style={{ '--watch-ivory-deep': look.feedRow, '--watch-rust': look.feedBar(group.tile) } as CSSProperties}
+                aria-hidden='true'
+              >
                 <div className='watch-card__rows'>
                   {rows.map((row, index) => (
                     <div key={index} className='watch-card__row'>
                       <span className='watch-card__bar' />
                       <span className='min-w-0'>
-                        <b className='block truncate text-sm font-semibold leading-tight text-[#2f2a1e]'>{row.text}</b>
-                        <small className='block font-plex-mono text-[11.5px] text-[#564e40]'>{row.meta}</small>
+                        <b className='block truncate text-sm font-semibold leading-tight text-[var(--sala-ink)]'>{row.text}</b>
+                        <small className='block font-plex-mono text-[11.5px] text-[var(--sala-muted)]'>{row.meta}</small>
                       </span>
                     </div>
                   ))}
@@ -163,15 +169,21 @@ export default function SalaVigilada() {
 
           {/* La sala en 3D, bajo una capa de monitor */}
           <div className='relative h-[min(78svh,720px)] lg:col-span-7'>
-            <div className='absolute inset-0 overflow-hidden rounded-[28px]' style={STAGE_STYLE}>
+            <div className='absolute inset-0 overflow-hidden rounded-[28px]' style={look.stage}>
+              {/* La luz de la familia que toca, detrás de la sala: cambia de color con una transición */}
+              <div
+                className='pointer-events-none absolute inset-0 transition-[background-color] duration-700'
+                style={{ backgroundColor: group.tile.main, opacity: look.glow.opacity, maskImage: look.glow.mask, WebkitMaskImage: look.glow.mask }}
+                aria-hidden='true'
+              />
               <div ref={containerRef} className={`absolute inset-0 transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`} aria-hidden='true' />
-              <div className='pointer-events-none absolute inset-0' style={VIGNETTE} aria-hidden='true' />
-              <div className='pointer-events-none absolute inset-x-4 top-4 flex items-center justify-between font-plex-mono text-[11.5px] font-medium tracking-wide text-[#2f2a1e]' aria-hidden='true'>
-                <span className='flex items-center gap-2 rounded-full bg-[#fffdf6]/85 px-3 py-1.5 shadow-[0_6px_16px_-10px_rgba(47,42,30,0.5)] backdrop-blur-sm'>
+              <div className='pointer-events-none absolute inset-0' style={look.vignette} aria-hidden='true' />
+              <div className='pointer-events-none absolute inset-x-4 top-4 flex items-center justify-between font-plex-mono text-[11.5px] font-medium tracking-wide' aria-hidden='true'>
+                <span className='flex items-center gap-2 rounded-full px-3 py-1.5 backdrop-blur-sm' style={look.hud}>
                   <span className='h-2 w-2 animate-pulse rounded-full bg-[#e04545]' />
                   EN VIVO · Sala principal
                 </span>
-                <span className='rounded-full bg-[#fffdf6]/85 px-3 py-1.5 tabular-nums shadow-[0_6px_16px_-10px_rgba(47,42,30,0.5)] backdrop-blur-sm'>
+                <span className='rounded-full px-3 py-1.5 tabular-nums backdrop-blur-sm' style={look.hud}>
                   CAM {String(active + 1).padStart(2, '0')} · <LiveClock />
                 </span>
               </div>
