@@ -79,9 +79,10 @@ type ReliefOptions = {
   controls: ReliefControls
 }
 
-// Las medidas de la maqueta, en unidades de la escena. Barras algo más finas que el paso, para que se vea entre ellas
-const STEP = 1.12
-const BAR = 0.56
+// Las medidas de la maqueta, en unidades de la escena. La barra ocupa un tercio del paso: con las barras altas de
+// delante, así queda aire para ver las de detrás
+const STEP = 1.5
+const BAR = 0.5
 const MAX_HEIGHT = 2.3
 const MIN_HEIGHT = 0.06
 const PLINTH = 0.1

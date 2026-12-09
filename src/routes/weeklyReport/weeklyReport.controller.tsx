@@ -6,6 +6,7 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { loadEstablishments } from '@/store/slices/establishments.slice'
 import EstablishmentPicker, { AllEstablishments } from './assets/EstablishmentPicker'
 import GlobalView from './assets/GlobalView'
+import InterweekMatrix from './assets/InterweekMatrix'
 import InterweekView from './assets/InterweekView'
 import WeekPicker from './assets/WeekPicker'
 import WeeklyView from './assets/WeeklyView'
@@ -17,10 +18,12 @@ import { addWeeks, mondayOf } from './weekData'
  *  La pestaña de la barra que va junto al Panel en vivo (pedido del usuario). Tres vistas sobre los mismos reportes
  *  semanales, que se arman aquí con los informes diarios de la API y el cálculo de reportes365 (libs/weekly):
  *  - Semanal: un local y una semana, cualquiera del año.
- *  - Intersemanal: un local, las cuatro semanas que acaban en la elegida, con su cambio y su tendencia.
+ *  - Intersemanal: las cuatro semanas que acaban en la elegida, con su cambio. Con más de un local activo, por defecto
+ *    todos a la vez en una matriz (InterweekMatrix, propuesta A del lienzo del 2026-12-09); con ?alcance=local, uno
+ *    solo, con su relieve 3D y su tendencia (InterweekView).
  *  - Global: todos los locales de quien entra en una semana, comparados entre sí y por franquicia.
- *  La vista, el local y la semana viven en la dirección (?vista=&local=&semana=): un enlace o un refresco abren lo
- *  mismo. Sin nada en la dirección: el semanal del primer local, en la última semana que ya terminó.
+ *  La vista, el local, la semana y el alcance viven en la dirección (?vista=&local=&semana=&alcance=): un enlace o un
+ *  refresco abren lo mismo. Sin nada en la dirección: el semanal del primer local, en la última semana que ya terminó.
  *  Los locales son los del estado global (store/slices/establishments.slice), cargados al abrir sesión.
  */
 
@@ -53,6 +56,9 @@ export default function WeeklyReportController() {
   const monday = isDate(semana) && mondayOf(semana) <= current ? mondayOf(semana) : addWeeks(current, -1)
   const items = establishments.items
   const selected = items.find(item => item._id === params.get('local')) ?? items.find(item => item.isActive) ?? items[0] ?? null
+  // allLocals = «el intersemanal va con todos los locales a la vez»: solo tiene sentido con más de uno activo
+  const severalActive = items.filter(item => item.isActive).length > 1
+  const allLocals = view === 'intersemanal' && severalActive && params.get('alcance') !== 'local'
 
   // change = «cambia algo de la dirección sin tocar lo demás»; no llena el historial con cada clic
   const change = (values: Record<string, string>) => {
@@ -94,13 +100,33 @@ export default function WeeklyReportController() {
         </div>
 
         <div className='relative z-20 flex flex-wrap items-stretch gap-1.5 rounded-[18px] bg-portal-ctl p-1.5 ring-1 ring-inset ring-portal-line dark:bg-portal-surface'>
-          {view === 'global' ? (
+          {view === 'global' || allLocals ? (
             <AllEstablishments items={items} />
           ) : (
             selected && <EstablishmentPicker items={items} selected={selected} onChange={id => change({ local: id })} />
           )}
           <span aria-hidden='true' className='my-2 hidden w-px bg-portal-line sm:block' />
           <WeekPicker monday={monday} span={view === 'intersemanal' ? 'fourWeeks' : 'week'} onChange={week => change({ semana: week })} />
+          {view === 'intersemanal' && severalActive && (
+            <div role='group' aria-label={t('reports.scope.label')} className='flex flex-none items-center gap-0.5 self-center rounded-[13px] bg-portal-surface p-1 ring-1 ring-inset ring-portal-line dark:bg-portal-page'>
+              {(['local', 'todos'] as const).map(value => {
+                const on = (value === 'todos') === allLocals
+                return (
+                  <button
+                    key={value}
+                    type='button'
+                    aria-pressed={on}
+                    onClick={() => change({ alcance: value })}
+                    className={`h-11 rounded-[10px] px-3.5 text-[13.5px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-portal-ink ${
+                      on ? 'bg-portal-ink text-portal-page' : 'text-portal-muted hover:bg-portal-ctl hover:text-portal-ink'
+                    }`}
+                  >
+                    {t(value === 'todos' ? 'reports.scope.all' : 'reports.scope.one')}
+                  </button>
+                )
+              })}
+            </div>
+          )}
         </div>
       </header>
 
@@ -117,6 +143,8 @@ export default function WeeklyReportController() {
           <Notice>{t('reports.noEstablishments')}</Notice>
         ) : view === 'semanal' ? (
           <WeeklyView key={`${selected._id}|${monday}`} establishment={selected} monday={monday} />
+        ) : view === 'intersemanal' && allLocals ? (
+          <InterweekMatrix key={monday} establishments={items} monday={monday} onOpenLocal={id => change({ alcance: 'local', local: id })} />
         ) : view === 'intersemanal' ? (
           <InterweekView key={`${selected._id}|${monday}`} establishment={selected} monday={monday} />
         ) : (
