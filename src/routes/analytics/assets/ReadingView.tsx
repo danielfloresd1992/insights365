@@ -18,6 +18,7 @@ import {
   formatSeconds,
   hourLabel,
   hourRange,
+  linearTrend,
   movingAverage,
   operationalToday,
   weekdayName,
@@ -174,6 +175,13 @@ function Reading({ data, single }: { data: AnalyticsData; single: boolean }) {
   const closed = todayIndex >= 0 ? rotations.slice(0, todayIndex) : rotations
   const average = closed.length >= 10 ? [...movingAverage(closed), ...(todayIndex >= 0 ? [null] : [])] : null
   const averageValues = (average ?? []).filter((value): value is number => value !== null)
+  // La línea de tendencia (pedido del usuario, 2026-12-09): la recta de Excel sobre los días cerrados, sin hoy
+  const fitted = linearTrend(closed)
+  const trend = fitted ? [...fitted.values, ...(todayIndex >= 0 ? [null] : [])] : null
+  const trendValues = (fitted?.values ?? []).filter((value): value is number => value !== null)
+  const trendFrom = trendValues.length ? number(trendValues[0]) : null
+  const trendTo = trendValues.length ? number(trendValues[trendValues.length - 1]) : null
+  const trendWay = trendFrom === trendTo ? 'flat' : (fitted?.perDay ?? 0) > 0 ? 'up' : 'down'
   const best = volume.peakDay
   const bestIndex = best ? shown.findIndex(item => item.day === best.day) : -1
   const activeDays = shown.flatMap((item, index) => ((rotations[index] ?? 0) > 0 && item.day !== today ? [{ day: item.day, rotations: rotations[index] ?? 0 }] : []))
@@ -184,6 +192,7 @@ function Reading({ data, single }: { data: AnalyticsData; single: boolean }) {
     best ? t('analytics.reading.volumeBest', { day: dayOf(best.day, true), count: best.rotations, value: number(best.rotations) }) : null,
     weekend.length && workdays.length ? t('analytics.reading.volumeWeek', { weekend: number(meanOf(weekend)), workdays: number(meanOf(workdays)) }) : null,
     averageValues.length >= 2 ? t('analytics.reading.volumeTrend', { from: number(averageValues[0]), to: number(averageValues[averageValues.length - 1]) }) : null,
+    trendFrom !== null && trendTo !== null ? t(`analytics.reading.volumeTrendLine.${trendWay}`, { from: trendFrom, to: trendTo }) : null,
   ].filter(Boolean).join(' ')
 
   // ── Horarios: el mapa de calor, en promedio por día (lo justo si el rango no tiene tantos lunes como domingos) ──
@@ -273,6 +282,8 @@ function Reading({ data, single }: { data: AnalyticsData; single: boolean }) {
                 series={[
                   { key: 'rotations', name: t('analytics.overview.rotations'), color: 'var(--an-s1)', values: rotations },
                   ...(average ? [{ key: 'average', name: t('analytics.overview.movingAverage'), color: 'var(--an-s2)', values: average }] : []),
+                  //  Una referencia, no una serie: gris y discontinua, para no confundirse con las dos de arriba
+                  ...(trend ? [{ key: 'trend', name: t('analytics.overview.trend'), color: 'var(--color-portal-muted)', values: trend, dashed: true }] : []),
                 ]}
                 highlight={bestIndex >= 0 && best ? { index: bestIndex, label: t('analytics.reading.bestMark', { day: dayOf(best.day, true), value: number(best.rotations) }) } : undefined}
                 marker={todayIndex >= 0 ? { index: todayIndex, label: t('analytics.reading.today') } : undefined}

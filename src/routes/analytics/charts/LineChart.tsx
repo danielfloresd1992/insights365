@@ -10,7 +10,7 @@ import { dayAxis } from '../format'
  *  predicción) y una raya vertical opcional (hoy). Líneas de 2 px, rejilla de una línea fina y el eje desde cero.
  *  Al pasar el ratón —o con las flechas, con la gráfica enfocada— sale una línea vertical con el valor de cada serie
  *  en ese punto. Con dos series o más lleva leyenda arriba y, si son cuatro o menos, el nombre al final de cada línea.
- *  Una serie `dashed` es una proyección (la única raya discontinua permitida).
+ *  Una serie `dashed` es una proyección o una línea de tendencia (la única raya discontinua permitida).
  *
  *  @param labels    el título de cada punto, para el detalle
  *  @param tick      el rótulo del eje para el punto i, o null para dejarlo sin rótulo; sin él, se reparten solos
@@ -41,9 +41,23 @@ type LineChartProps = {
 }
 
 const PAD = { top: 14, bottom: 28, left: 46 }
-// END_LABEL_WIDTH = «el margen derecho para los rótulos del final de cada línea»: cabe «● Media de 7 días» entero
-const END_LABEL_WIDTH = 124
+// END_NAME_CHARS = «cuántas letras del nombre caben al final de una línea»: «Media de 7 días» entero
+const END_NAME_CHARS = 17
+// endLabelWidth = «el margen derecho para los rótulos del final de cada línea»: el nombre y su último valor
+// (pedido del usuario, 2026-12-09: «este número varía según los datos»), medidos a ojo con la letra de 11,5 px
+// (unos 6,3 px por letra; la del valor, de máquina, 7). Entre 124 y 190 px.
+const endLabelWidth = (labels: { name: string; value: string }[]) =>
+  Math.min(190, Math.max(124, ...labels.map(item => 24 + Math.min(item.name.length, END_NAME_CHARS) * 6.3 + item.value.length * 7)))
 const MIN_TICK_GAP = 58
+
+// lastOf = «el último punto con dato de una serie»: { index, value }, o null si no tiene ninguno
+const lastOf = (values: (number | null)[]) => {
+  for (let index = values.length - 1; index >= 0; index -= 1) {
+    const value = values[index]
+    if (value !== null && Number.isFinite(value)) return { index, value }
+  }
+  return null
+}
 
 // pathOf = «el trazo de una serie», cortado donde falta el dato
 function pathOf(values: (number | null)[], x: (index: number) => number, y: (value: number) => number) {
@@ -67,7 +81,12 @@ export default function LineChart({ labels, tick, days, series, band, marker, hi
   const titleId = useId()
   const count = labels.length
   const endLabels = series.length >= 2 && series.length <= 4 && width >= 520
-  const padRight = endLabels ? END_LABEL_WIDTH : 14
+  // Lo que dice el final de cada línea: su nombre y su último valor, que cambia con los datos
+  const lasts = series.map(item => {
+    const last = lastOf(item.values)
+    return last ? { key: item.key, name: item.name, color: item.color, index: last.index, value: last.value, text: format(last.value) } : null
+  })
+  const padRight = endLabels ? endLabelWidth(lasts.flatMap(item => (item ? [{ name: item.name, value: item.text }] : []))) : 14
   const plotWidth = Math.max(10, width - PAD.left - padRight)
   const plotHeight = height - PAD.top - PAD.bottom
 
@@ -89,23 +108,20 @@ export default function LineChart({ labels, tick, days, series, band, marker, hi
   const kept = new Set(placed.filter((_, order) => order % every === 0))
   const ticks = days?.length === count ? dayAxis(days, i18n.language, plotWidth) : wanted.map((text, index) => (kept.has(index) ? text : null))
 
-  // Los nombres al final de cada línea, separados para que no se monten
+  // Los nombres al final de cada línea, con su último valor, separados para que no se monten
+  type EndLabel = { key: string; name: string; color: string; text: string; x: number; y: number }
   const ends = endLabels
-    ? series
-        .map(item => {
-          let last = -1
-          item.values.forEach((value, index) => { if (value !== null && Number.isFinite(value)) last = index })
-          return last === -1 ? null : { key: item.key, name: item.name, color: item.color, x: x(last), y: y(item.values[last] as number) }
-        })
+    ? lasts
         .filter((item): item is NonNullable<typeof item> => item !== null)
+        .map(item => ({ key: item.key, name: item.name, color: item.color, text: item.text, x: x(item.index), y: y(item.value) }))
         .sort((a, b) => a.y - b.y)
-        .reduce<{ key: string; name: string; color: string; x: number; y: number }[]>((placed, item) => {
+        .reduce<EndLabel[]>((placed, item) => {
           const previous = placed[placed.length - 1]
           placed.push({ ...item, y: previous && item.y - previous.y < 14 ? previous.y + 14 : item.y })
           return placed
         }, [])
         // Si al separarlos se salen por abajo (todas acaban en cero), se suben desde el último, cada uno lo justo
-        .reduceRight<{ key: string; name: string; color: string; x: number; y: number }[]>((fitted, item) => {
+        .reduceRight<EndLabel[]>((fitted, item) => {
           const limit = fitted.length ? fitted[0].y - 14 : PAD.top + plotHeight
           return [{ ...item, y: Math.min(item.y, limit) }, ...fitted]
         }, [])
@@ -239,7 +255,8 @@ export default function LineChart({ labels, tick, days, series, band, marker, hi
             {ends.map(item => (
               <text key={item.key} x={x(count - 1) + 8} y={item.y + 4} className='fill-portal-ink text-[11.5px] font-medium'>
                 <tspan fill={item.color}>● </tspan>
-                {item.name.length > 17 ? `${item.name.slice(0, 16)}…` : item.name}
+                {item.name.length > END_NAME_CHARS ? `${item.name.slice(0, END_NAME_CHARS - 1)}…` : item.name}
+                <tspan dx='6' className='font-plex-mono font-semibold'>{item.text}</tspan>
               </text>
             ))}
 

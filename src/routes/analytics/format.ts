@@ -194,6 +194,27 @@ export function formatChange(change: NonNullable<Change>, points: boolean, langu
   return `${change.value > 0 ? '+' : ''}${formatNumber(change.value, language, 1)} ${points ? 'pts' : '%'}`
 }
 
+// linearTrend = «la línea de tendencia», la recta de Excel (mínimos cuadrados) sobre los días que tienen dato: un día
+// sin informe (null) no cuenta. Va del primer día con dato al último; antes y después, null. Con menos de `min` días con
+// dato no dice nada y devuelve null. Pedido del usuario (2026-12-09), para la gráfica de rotaciones por día
+// 📥 Recibe:   [10, 12, null, 16], 2
+// 📤 Devuelve: { values: [10, 12, 14, 16], perDay: 2 } (perDay, cuánto sube o baja por día). Nunca baja de cero
+export function linearTrend(values: (number | null)[], min = 14) {
+  const points = values.flatMap((value, index) => (value !== null && Number.isFinite(value) ? [{ x: index, y: value }] : []))
+  if (points.length < Math.max(2, min)) return null
+  const meanX = points.reduce((sum, point) => sum + point.x, 0) / points.length
+  const meanY = points.reduce((sum, point) => sum + point.y, 0) / points.length
+  const spread = points.reduce((sum, point) => sum + (point.x - meanX) ** 2, 0)
+  if (spread === 0) return null
+  const perDay = points.reduce((sum, point) => sum + (point.x - meanX) * (point.y - meanY), 0) / spread
+  const first = points[0].x
+  const last = points[points.length - 1].x
+  return {
+    values: values.map((_, index) => (index < first || index > last ? null : Math.max(0, meanY + perDay * (index - meanX)))),
+    perDay,
+  }
+}
+
 // movingAverage = «la media de los `size` días que acaban en cada uno»; null hasta tener `size`. Un día sin dato (null,
 // un día sin informe) no cuenta como cero: la media es de los días que lo tienen, si son al menos la mitad
 export const movingAverage = (values: (number | null)[], size = 7) =>
