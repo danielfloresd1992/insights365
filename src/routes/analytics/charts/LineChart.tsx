@@ -15,7 +15,9 @@ import { useElementWidth } from '@/routes/shiftReports/sheets/useElementWidth'
  *  @param series    { key, name, color, values (null = sin dato), dashed? }
  *  @param band      { low, high, name }: el área entre dos series (la banda del 80 %)
  *  @param marker    { index, label }: una raya vertical (hoy)
- *  @param format    cómo se escribe un valor en el detalle; axisFormat, en el eje (por defecto, el mismo)
+ *  @param highlight { index, label }: un punto de la primera serie señalado con su rótulo (el mejor día); se aparta
+ *                   mientras se lee el detalle, para no taparlo
+ *  @param format   cómo se escribe un valor en el detalle; axisFormat, en el eje (por defecto, el mismo)
  *  @param label     qué enseña, para lectores de pantalla
  */
 export type LineSeries = { key: string; name: string; color: string; values: (number | null)[]; dashed?: boolean }
@@ -26,6 +28,7 @@ type LineChartProps = {
   series: LineSeries[]
   band?: { low: (number | null)[]; high: (number | null)[]; name: string }
   marker?: { index: number; label: string }
+  highlight?: { index: number; label: string }
   format: (value: number) => string
   axisFormat?: (value: number) => string
   label: string
@@ -33,7 +36,8 @@ type LineChartProps = {
 }
 
 const PAD = { top: 14, bottom: 28, left: 46 }
-const END_LABEL_WIDTH = 104
+// END_LABEL_WIDTH = «el margen derecho para los rótulos del final de cada línea»: cabe «● Media de 7 días» entero
+const END_LABEL_WIDTH = 124
 const MIN_TICK_GAP = 58
 
 // pathOf = «el trazo de una serie», cortado donde falta el dato
@@ -51,7 +55,7 @@ function pathOf(values: (number | null)[], x: (index: number) => number, y: (val
   return path
 }
 
-export default function LineChart({ labels, tick, series, band, marker, format, axisFormat = format, label, height = 240 }: LineChartProps) {
+export default function LineChart({ labels, tick, series, band, marker, highlight, format, axisFormat = format, label, height = 240 }: LineChartProps) {
   const [ref, width] = useElementWidth()
   const [active, setActive] = useState<number | null>(null)
   const titleId = useId()
@@ -71,9 +75,13 @@ export default function LineChart({ labels, tick, series, band, marker, format, 
 
   // Los rótulos del eje: los que pida `tick`, o repartidos para que no se pisen
   // (el hueco crece con el rótulo más largo: «mié, 21 oct» no cabe en lo que cabe «08»)
-  const tickGap = Math.max(MIN_TICK_GAP, Math.max(0, ...labels.map(text => text.length)) * 6.4 + 16)
-  const step = Math.max(1, Math.ceil(count / Math.max(1, Math.floor(plotWidth / tickGap))))
-  const ticks = labels.map((text, index) => (tick ? tick(index) : index % step === 0 ? text : null))
+  // Los que pida `tick` también se aclaran si no caben (doce días en un teléfono se montaban): se queda uno de cada tantos
+  const wanted = labels.map((text, index) => (tick ? tick(index) : text))
+  const tickGap = Math.max(MIN_TICK_GAP, Math.max(0, ...wanted.map(text => text?.length ?? 0)) * 6.4 + 16)
+  const placed = wanted.flatMap((text, index) => (text === null ? [] : [index]))
+  const every = Math.max(1, Math.ceil(placed.length / Math.max(1, Math.floor(plotWidth / tickGap))))
+  const kept = new Set(placed.filter((_, order) => order % every === 0))
+  const ticks = wanted.map((text, index) => (kept.has(index) ? text : null))
 
   // Los nombres al final de cada línea, separados para que no se monten
   const ends = endLabels
@@ -117,6 +125,8 @@ export default function LineChart({ labels, tick, series, band, marker, format, 
 
   const showLegend = series.length > 1 || band
   const tooltipLeft = active === null ? 0 : x(active)
+  const highlightValue = highlight && width > 0 ? series[0]?.values[highlight.index] : null
+  const highlightPoint = highlight && highlightValue !== null && highlightValue !== undefined && Number.isFinite(highlightValue) ? { x: x(highlight.index), y: y(highlightValue) } : null
   const flip = tooltipLeft > width * 0.6
 
   return (
@@ -174,7 +184,15 @@ export default function LineChart({ labels, tick, series, band, marker, format, 
             {marker && marker.index >= 0 && marker.index < count && (
               <g>
                 <line x1={x(marker.index)} x2={x(marker.index)} y1={PAD.top - 4} y2={PAD.top + plotHeight} stroke='var(--color-portal-ring)' strokeWidth='1.5' />
-                <text x={x(marker.index) + 5} y={PAD.top + 6} className='fill-portal-muted text-[10.5px] font-semibold'>{marker.label}</text>
+                {/* El rótulo, a la derecha de la raya; si la raya va al final (hoy), a su izquierda, para que no se corte */}
+                <text
+                  x={x(marker.index) + (x(marker.index) > width - 110 ? -5 : 5)}
+                  y={PAD.top + 6}
+                  textAnchor={x(marker.index) > width - 110 ? 'end' : 'start'}
+                  className='fill-portal-muted text-[10.5px] font-semibold'
+                >
+                  {marker.label}
+                </text>
               </g>
             )}
 
@@ -215,9 +233,13 @@ export default function LineChart({ labels, tick, series, band, marker, format, 
             {ends.map(item => (
               <text key={item.key} x={x(count - 1) + 8} y={item.y + 4} className='fill-portal-ink text-[11.5px] font-medium'>
                 <tspan fill={item.color}>● </tspan>
-                {item.name.length > 13 ? `${item.name.slice(0, 12)}…` : item.name}
+                {item.name.length > 17 ? `${item.name.slice(0, 16)}…` : item.name}
               </text>
             ))}
+
+            {highlightPoint && (
+              <circle cx={highlightPoint.x} cy={highlightPoint.y} r='5.5' fill={series[0].color} stroke='var(--color-portal-surface)' strokeWidth='2.5' />
+            )}
 
             {active !== null && (
               <g>
@@ -231,6 +253,16 @@ export default function LineChart({ labels, tick, series, band, marker, format, 
               </g>
             )}
           </svg>
+        )}
+
+        {/* El rótulo del punto señalado, a su lado (a la izquierda si no cabe a la derecha) */}
+        {highlightPoint && active === null && (
+          <span
+            className='pointer-events-none absolute z-[5] -translate-y-1/2 whitespace-nowrap rounded-lg bg-portal-ink px-2 py-1 text-[11.5px] font-semibold text-portal-page'
+            style={highlightPoint.x > width - 190 ? { right: width - highlightPoint.x + 12, top: highlightPoint.y } : { left: highlightPoint.x + 12, top: highlightPoint.y }}
+          >
+            {highlight?.label}
+          </span>
         )}
 
         {active !== null && width > 0 && (

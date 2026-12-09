@@ -15,6 +15,7 @@ import MonthlyView from './assets/MonthlyView'
 import OverviewView from './assets/OverviewView'
 import ProcessesView from './assets/ProcessesView'
 import QueryView from './assets/QueryView'
+import ReadingView, { ChapterLinks, DesignSwitch } from './assets/ReadingView'
 import { presetRange, validRange } from './filters'
 import { isDay, operationalToday } from './format'
 import { useResource } from './hook/useResource'
@@ -24,7 +25,7 @@ import './analytics.css'
  *
  *  La pestaña que va después del Semanal en la barra (pedido del usuario, 2026-12-04). Siete vistas sobre las
  *  rotaciones que anota Mesas de Jarvis-express365 (y, para los años, los informes diarios):
- *  - Resumen: lo del rango de un vistazo, el mapa de calor día × hora, las horas y los días pico, las duraciones.
+ *  - Resumen: el rango contado en cuatro capítulos (la lectura, ReadingView); con ?resumen=antes, el de antes (OverviewView).
  *  - Meses y años: una línea por año mes a mes (desde los informes, que llevan años) y el detalle día a día de unos
  *    meses (desde las rotaciones, que son más precisas).
  *  - Locales: la comparativa entre establecimientos y franquicias.
@@ -70,6 +71,8 @@ export default function AnalyticsController() {
   const currentYear = Number(today.slice(0, 4))
 
   const view: View = isView(params.get('vista')) ? (params.get('vista') as View) : 'resumen'
+  // before = «el resumen de antes» (?resumen=antes), para compararlo con la lectura mientras se da por buena
+  const before = params.get('resumen') === 'antes'
   const items = establishments.items
   const known = new Set(items.map(item => item._id))
   const selected = (params.get('locales') ?? '').split(',').filter(id => known.has(id))
@@ -155,6 +158,7 @@ export default function AnalyticsController() {
                 />
               </div>
             )}
+            {view === 'resumen' && !before && <ChapterLinks />}
           </div>
         )}
       </header>
@@ -170,7 +174,7 @@ export default function AnalyticsController() {
         ) : items.length === 0 ? (
           <Notice>{t('analytics.noEstablishments')}</Notice>
         ) : view === 'resumen' ? (
-          <OverviewView resource={analytics} single={selected.length === 1} />
+          before ? <OverviewView resource={analytics} single={selected.length === 1} /> : <ReadingView resource={analytics} single={selected.length === 1} />
         ) : view === 'meses' ? (
           <MonthlyView establishments={scope.establishments} years={chosenYears} today={today} />
         ) : view === 'locales' ? (
@@ -185,6 +189,8 @@ export default function AnalyticsController() {
           <QueryView scope={scope} scopeKey={scopeKey} />
         )}
       </div>
+
+      {view === 'resumen' && items.length > 0 && <DesignSwitch before={before} onChange={value => change({ resumen: value ? 'antes' : '' })} />}
     </div>
   )
 }

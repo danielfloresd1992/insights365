@@ -93,7 +93,8 @@ export function formatNumber(value: number | null | undefined, language: string,
   return formatter.format(value)
 }
 
-export const formatPercent = (value: number | null | undefined, language: string) => (value === null || value === undefined ? '—' : `${formatNumber(value, language, 1)} %`)
+// formatPercent = «55,6 %», con espacio duro: el % no se queda solo en otra línea
+export const formatPercent = (value: number | null | undefined, language: string) => (value === null || value === undefined ? '—' : `${formatNumber(value, language, 1)} %`)
 
 // formatSeconds = «45 s», «2 min 05 s», «1 h 05 min»; null es «—»
 export function formatSeconds(value: number | null | undefined): string {
@@ -125,6 +126,13 @@ export function changeOf(current: number | null | undefined, previous: number | 
   const value = points ? current - previous : ((current - previous) / previous) * 100
   const rounded = Math.round(value * 10) / 10
   return { value: rounded, direction: Math.abs(rounded) < 0.5 ? 'flat' : rounded > 0 ? 'up' : 'down' }
+}
+
+// formatChange = «+12,5 %», «−3,4 pts» o, si el periodo anterior casi no tenía nada (de 11 a 3105 es +28.127 %, que
+// no dice nada), «×282»: cuántas veces lo de antes. El número y su unidad van con espacio duro, para no partirse.
+export function formatChange(change: NonNullable<Change>, points: boolean, language: string) {
+  if (!points && change.value >= 900) return `×${formatNumber(1 + change.value / 100, language, 0)}`
+  return `${change.value > 0 ? '+' : ''}${formatNumber(change.value, language, 1)} ${points ? 'pts' : '%'}`
 }
 
 // movingAverage = «la media de los `size` días que acaban en cada uno»; null hasta tener `size`

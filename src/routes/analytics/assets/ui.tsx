@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Arrow, Notice } from '@/routes/weeklyReport/assets/parts'
 import { TONE } from '@/routes/weeklyReport/assets/tone'
-import { formatNumber, type Change } from '../format'
+import type { AnalyticsData } from '@/ajax/analytics.ajax'
+import { formatChange, formatNumber, formatPercent, type Change } from '../format'
 
 /*  LAS PIEZAS QUE COMPARTEN LAS PESTAÑAS DE LA ANALÍTICA. Solo pintan. */
 
@@ -27,10 +28,13 @@ export function Stat({ label, value, sub, change, better = 'up', points = false,
       <span className='text-[12.5px] font-medium text-portal-muted'>{label}</span>
       <span className='text-[1.65rem] font-semibold leading-tight tracking-[-0.02em] text-portal-ink'>{value}</span>
       {change && (
-        <span className={`inline-flex w-max items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-semibold ${tone.pill}`}>
-          <Arrow direction={change.direction} size={12} />
-          {`${change.value > 0 ? '+' : ''}${formatNumber(change.value, i18n.language, 1)}${points ? ' pts' : ' %'}`}
-          {changeLabel && <span className='font-normal opacity-80'>{changeLabel}</span>}
+        // La píldora y su «vs. el periodo anterior» parten línea si no caben: nunca salen de la tarjeta
+        <span className='flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px]'>
+          <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 font-semibold ${tone.pill}`}>
+            <Arrow direction={change.direction} size={12} />
+            {formatChange(change, points, i18n.language)}
+          </span>
+          {changeLabel && <span className='text-portal-muted'>{changeLabel}</span>}
         </span>
       )}
       {sub && <span className='text-[12.5px] leading-snug text-portal-muted'>{sub}</span>}
@@ -183,6 +187,35 @@ export function Loaded<T>({ resource, children, skeleton = 3 }: { resource: Reso
         </Notice>
       )}
       {children(resource.data)}
+    </div>
+  )
+}
+
+// ShiftSplit = «cómo se reparten las rotaciones entre los turnos»: una barra partida en tres, con su cifra escrita
+export function ShiftSplit({ shifts }: { shifts: AnalyticsData['shifts'] }) {
+  const { t, i18n } = useTranslation()
+  const total = shifts.day + shifts.night + shifts.none
+  const parts = [
+    { key: 'day', label: t('analytics.filters.day'), value: shifts.day, color: 'var(--color-chart-day)' },
+    { key: 'night', label: t('analytics.filters.night'), value: shifts.night, color: 'var(--color-chart-night)' },
+    { key: 'none', label: t('analytics.overview.noShift'), value: shifts.none, color: 'var(--color-portal-ring)' },
+  ].filter(part => part.value > 0)
+  if (!total) return <p className='m-0 text-[13.5px] text-portal-muted'>—</p>
+  return (
+    <div className='flex flex-col gap-3'>
+      <div aria-hidden='true' className='flex h-4 gap-[2px] overflow-hidden rounded-full'>
+        {parts.map(part => <span key={part.key} style={{ flexGrow: part.value, background: part.color }} />)}
+      </div>
+      <ul className='m-0 flex list-none flex-wrap gap-x-6 gap-y-2 p-0 text-[13px]'>
+        {parts.map(part => (
+          <li key={part.key} className='flex items-center gap-2'>
+            <span aria-hidden='true' className='h-2.5 w-2.5 rounded-[3px]' style={{ background: part.color }} />
+            <span className='text-portal-muted'>{part.label}</span>
+            <span className='font-plex-mono font-semibold text-portal-ink'>{formatNumber(part.value, i18n.language)}</span>
+            <span className='text-portal-muted'>({formatPercent((part.value / total) * 100, i18n.language)})</span>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

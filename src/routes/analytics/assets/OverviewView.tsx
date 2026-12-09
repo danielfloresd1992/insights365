@@ -9,7 +9,7 @@ import RankBars from '../charts/RankBars'
 import { downloadCsv } from '../csv'
 import { OPERATIONAL_HOURS, changeOf, dayLabel, formatNumber, formatPercent, formatSeconds, hourLabel, hourRange, movingAverage, weekdayName } from '../format'
 import type { Resource } from '../hook/useResource'
-import { DataTable, Loaded, Segmented, Stat, TableToggle } from './ui'
+import { DataTable, Loaded, Segmented, ShiftSplit, Stat, TableToggle } from './ui'
 
 /*  RESUMEN: el rango de un vistazo
  *
@@ -201,34 +201,5 @@ function Overview({ data, single }: { data: AnalyticsData; single: boolean }) {
         </Card>
       )}
     </>
-  )
-}
-
-// ShiftSplit = «cómo se reparten las rotaciones entre los turnos»: una barra partida en tres, con su cifra escrita
-function ShiftSplit({ shifts }: { shifts: AnalyticsData['shifts'] }) {
-  const { t, i18n } = useTranslation()
-  const total = shifts.day + shifts.night + shifts.none
-  const parts = [
-    { key: 'day', label: t('analytics.filters.day'), value: shifts.day, color: 'var(--color-chart-day)' },
-    { key: 'night', label: t('analytics.filters.night'), value: shifts.night, color: 'var(--color-chart-night)' },
-    { key: 'none', label: t('analytics.overview.noShift'), value: shifts.none, color: 'var(--color-portal-ring)' },
-  ].filter(part => part.value > 0)
-  if (!total) return <p className='m-0 text-[13.5px] text-portal-muted'>—</p>
-  return (
-    <div className='flex flex-col gap-3'>
-      <div aria-hidden='true' className='flex h-4 gap-[2px] overflow-hidden rounded-full'>
-        {parts.map(part => <span key={part.key} style={{ flexGrow: part.value, background: part.color }} />)}
-      </div>
-      <ul className='m-0 flex list-none flex-wrap gap-x-6 gap-y-2 p-0 text-[13px]'>
-        {parts.map(part => (
-          <li key={part.key} className='flex items-center gap-2'>
-            <span aria-hidden='true' className='h-2.5 w-2.5 rounded-[3px]' style={{ background: part.color }} />
-            <span className='text-portal-muted'>{part.label}</span>
-            <span className='font-plex-mono font-semibold text-portal-ink'>{formatNumber(part.value, i18n.language)}</span>
-            <span className='text-portal-muted'>({formatPercent((part.value / total) * 100, i18n.language)})</span>
-          </li>
-        ))}
-      </ul>
-    </div>
   )
 }
